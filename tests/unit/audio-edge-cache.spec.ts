@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   AUDIO_EDGE_CACHE_TTL_SECONDS,
   edgeCacheKey,
+  putEdgeBytes,
   readEdgeCache,
   writeEdgeCache,
 } from '../../functions/api/audio';
@@ -184,6 +185,23 @@ test('writeEdgeCache hands the write to waitUntil when the runtime provides it',
     );
     expect(waited).toHaveLength(1);
     await Promise.all(waited);
+  } finally {
+    uninstallCache();
+  }
+});
+
+test('a warmed full body is stored as a clean 200 that later ranges can slice', async () => {
+  const cache = installCache();
+  try {
+    const key = edgeCacheKey(ORIGIN, 'b', 'versions/abc/bass.mp3', 'rev-2');
+    await putEdgeBytes(key, new TextEncoder().encode('full-audio'), 'versions/abc/bass.mp3');
+    const stored = cache.store.get(key.url)!;
+    expect(stored.status).toBe(200);
+    expect(stored.headers.get('cache-control')).toBe(`public, max-age=${AUDIO_EDGE_CACHE_TTL_SECONDS}`);
+    expect(stored.headers.get('x-aura-cache')).toBeNull();
+    const hit = await readEdgeCache(new Request(key.url), 'bytes=0-3');
+    expect(hit?.status).toBe(206);
+    expect(await hit?.text()).toBe('full');
   } finally {
     uninstallCache();
   }

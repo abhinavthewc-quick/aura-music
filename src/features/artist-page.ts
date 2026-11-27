@@ -173,7 +173,8 @@ export function refreshArtistPageFavorites(root: HTMLElement): void {
     button.classList.toggle('active', !!song.favorite);
     button.setAttribute('aria-pressed', String(!!song.favorite));
     button.setAttribute('aria-label', `${song.favorite ? 'Unlike' : 'Like'} ${song.title || 'Untitled'}`);
-    button.querySelector('i').className = `fa-${song.favorite ? 'solid' : 'regular'} fa-heart`;
+    const icon = button.querySelector('i');
+    if (icon) icon.className = `fa-${song.favorite ? 'solid' : 'regular'} fa-heart`;
   });
 }
 

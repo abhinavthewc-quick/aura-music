@@ -141,6 +141,49 @@ async function prepared(page: Page) {
   }
 }
 
+test('first audio starts before variant downloads, and the remembered variant is prepared first', async ({page}) => {
+  await page.addInitScript(() => {
+    (window as any).__streamTrace = [];
+    const trace = (window as any).__streamTrace as Array<{type: string; url?: string; at: number}>;
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = String(input);
+      if (url.includes('/api/audio')) trace.push({type: 'fetch', url, at: performance.now()});
+      return nativeFetch(input, init);
+    };
+    document.addEventListener('playing', (event) => {
+      if ((event.target as HTMLElement)?.id === 'audioPlayer') trace.push({type: 'ready', at: performance.now()});
+    }, true);
+  });
+  await seedAura(page);
+  await page.context().route('**/api/audio?*', (route) => serveAudio(route));
+  await page.evaluate(() => {
+    const state = (globalThis as any).state;
+    const song = state.songs.find((item: any) => item.id === 3);
+    song.isHf = true;
+    song.audioVersions = {
+      bass: {path: 'versions/bass/3.mp3'},
+      'bass-reverb': {path: 'versions/bass-reverb/3.mp3'},
+    };
+    state.preferredAudioVersion = 'bass';
+  });
+  await openPlaylist(page);
+  await page.locator('[data-play-playlist]').click();
+  await prepared(page);
+
+  const trace = await page.evaluate(() => (window as any).__streamTrace as Array<{type: string; url?: string; at: number}>);
+  const ready = trace.find((entry) => entry.type === 'ready');
+  const fetches = trace.filter((entry) => entry.type === 'fetch');
+  expect(ready).toBeTruthy();
+  expect(fetches.length).toBeGreaterThan(0);
+  expect(Math.min(...fetches.map((entry) => entry.at))).toBeGreaterThanOrEqual(ready!.at);
+  const bass = fetches.find((entry) => decodeURIComponent(entry.url || '').includes('/bass/3.mp3'));
+  const reverb = fetches.find((entry) => decodeURIComponent(entry.url || '').includes('/bass-reverb/3.mp3'));
+  expect(bass).toBeTruthy();
+  expect(reverb).toBeTruthy();
+  expect(bass!.at).toBeLessThan(reverb!.at);
+});
+
 /** 8 kHz mono WAV with a sine of the given full-scale amplitude. */
 function toneWav(frequency: number, amplitude: number, seconds = 60): Buffer {
   const audio = silentAudio(seconds);

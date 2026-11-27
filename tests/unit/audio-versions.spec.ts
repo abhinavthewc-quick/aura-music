@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { isAudioVersion, normalizeAudioVersions, parseAudioVersionsIndex, readAudioVersionPreference, resolveAudioVersion } from '../../src/core/audio-versions';
-import { fetchHfCatalog, readCatalogCache } from '../../src/core/catalog';
+import { fetchHfCatalog, getAudioStreamUrl, readCatalogCache } from '../../src/core/catalog';
 import { stableTrackRef } from '../../src/core/track-identity';
 
 test('versions attach to canonical identities and never substitute local/YouTube playback', () => {
@@ -121,4 +121,14 @@ test('registry outages and malformed responses keep originals playable without f
       expect(calls.some(url => url.endsWith('versions.json'))).toBe(false);
     }
   } finally {globalThis.fetch=originalFetch;}
+});
+
+test('a published revision survives normalization and makes the stream URL cacheable', () => {
+  const files = normalizeAudioVersions({
+    bass: {path: 'versions/bass/abcdefghijk.mp3', revision: 'sha-1700000000000', duration: 200},
+  });
+  expect(files.bass).toEqual({path: 'versions/bass/abcdefghijk.mp3', duration: 200, revision: 'sha-1700000000000'});
+  expect(getAudioStreamUrl(files.bass!.path, files.bass!.revision)).toContain('&v=sha-1700000000000');
+  expect(getAudioStreamUrl(files.bass!.path)).not.toContain('&v=');
+  expect(normalizeAudioVersions({bass: {path: 'versions/bass/abcdefghijk.mp3', revision: 'bad\nvalue'}}).bass?.revision).toBeUndefined();
 });

@@ -177,7 +177,7 @@ export function renderUpNext(): void {
         <span class="up-next-info"><span class="up-next-song-title">${escapeHtml(song.title)}</span><span class="up-next-song-artist">${escapeHtml(song.artist)}${kind === 'explicit' ? ' (queued)' : ''}</span></span>
       </button>
       <div class="up-next-actions">
-        <button class="up-next-action favorite" type="button" aria-label="${song.favorite ? 'Unlike' : 'Like'} ${escapeHtml(song.title)}"><i class="fa-${song.favorite ? 'solid' : 'regular'} fa-heart" aria-hidden="true"></i></button>
+        <button class="up-next-action favorite" type="button" data-like-song-id="${escapeHtml(String(song.id))}" data-like-local="1" aria-pressed="${song.favorite ? 'true' : 'false'}" aria-label="${song.favorite ? 'Unlike' : 'Like'} ${escapeHtml(song.title)}"><i class="fa-${song.favorite ? 'solid' : 'regular'} fa-heart" aria-hidden="true"></i></button>
         <button class="up-next-action move-up" type="button" aria-label="Move ${escapeHtml(song.title)} up in queue"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button>
         <button class="up-next-action move-down" type="button" aria-label="Move ${escapeHtml(song.title)} down in queue"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
         <button class="up-next-action reorder" type="button" aria-label="Drag ${escapeHtml(song.title)} within ${kind === 'explicit' ? 'queued tracks' : 'this collection'}"><i class="fa-solid fa-grip-lines" aria-hidden="true"></i></button>
@@ -310,7 +310,9 @@ document.addEventListener('click', (event) => {
   const menu = target.closest<HTMLElement>('[data-song-menu]');
   if (menu) { event.preventDefault(); event.stopPropagation(); openTrackMenu(event, menu.dataset.songMenu); return; }
   const favorite = target.closest<HTMLElement>('[data-like-song-id]');
-  if (favorite) { event.preventDefault(); event.stopPropagation(); toggleFavorite(null,favorite.dataset.likeSongId); return; }
+  /* Up-next hearts keep their own handler (so the sheet can re-render); the
+     delegated handler must not toggle them a second time. */
+  if (favorite && favorite.dataset.likeLocal !== '1') { event.preventDefault(); event.stopPropagation(); toggleFavorite(null,favorite.dataset.likeSongId); return; }
   const artistSong = target.closest<HTMLElement>('[data-play-artist-song-id]');
   if (artistSong && !target.closest('button')) {
     (globalThis as any).playArtistSongs?.(artistSong.dataset.artistName,false,artistSong.dataset.playArtistSongId);

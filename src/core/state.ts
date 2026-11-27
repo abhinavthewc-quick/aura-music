@@ -158,8 +158,19 @@ export function persistLikedHistory(): boolean {
   const history = state.songs.filter((song) => song.favorite).map((song) => ({
     id:song.id,title:song.title,artist:song.artist,img:song.img||'',videoId:song.videoId||'',isLocal:!!song.isLocal,isYouTube:!!song.isYouTube,
   }));
-  try { localStorage.setItem(AURA_LIKED_KEY,JSON.stringify(history)); } catch { return false; }
-  state.auraLikedHistory = history;
-  likedKeySet = new Set(history.filter((song) => !song.isLocal).map((song) => likeKey(song.title,song.artist)));
-  return true;
+  const commit = (entries: any[]) => {
+    localStorage.setItem(AURA_LIKED_KEY, JSON.stringify(entries));
+    state.auraLikedHistory = entries;
+    likedKeySet = new Set(entries.filter((song) => song.title || song.artist).map((song) => likeKey(song.title, song.artist)));
+  };
+  try {
+    commit(history);
+    return true;
+  } catch { /* the browser may be out of quota; retry with ids only */ }
+  const compact = history.map((song) => ({id: song.id}));
+  try {
+    commit(compact);
+    return true;
+  } catch { /* keep the like in memory for this tab instead of failing the click */ }
+  return false;
 }

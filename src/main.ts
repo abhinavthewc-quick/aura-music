@@ -21,6 +21,7 @@ if (getSession()) {
      first paint; if the session expired between that check and here, give the
      sign-in screen back. */
   document.documentElement.removeAttribute('data-aura-authed');
+  document.documentElement.setAttribute('data-aura-guest', '1');
   markAppReady('welcome');
   document.addEventListener('aura:signed-in', () => { void startApp(); }, { once: true });
 }

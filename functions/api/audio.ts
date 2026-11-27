@@ -39,12 +39,15 @@ const MAX_HOT_CACHE_TRACKS = 30;
 const MAX_AUDIO_FILE_SIZE_BYTES = 25 * 1024 * 1024;
 const MAX_EXISTENCE_ENTRIES = 256;
 const MAX_PENDING_CACHE_UPLOADS = 4;
+const MAX_PENDING_EDGE_WARMS = 4;
 const AUDIO_EXTENSION = /\.(mp3|opus|webm|m4a|aac|ogg|flac|wav)$/i;
 const inFlightUploads = new Set<string>();
+const inFlightEdgeWarms = new Set<string>();
 const existenceCache = new Map<string, { exists: boolean; expiresAt: number }>();
 // Serialize eviction + write within this isolate. Different isolates still need
 // infrastructure quotas if the owner needs a hard global capacity guarantee.
 let uploadTail: Promise<void> = Promise.resolve();
+let edgeWarmTail: Promise<void> = Promise.resolve();
 
 function getOciConfig(env: AudioEnv): OciS3Config | null {
   const config: OciS3Config = {
@@ -165,6 +168,25 @@ export function writeEdgeCache(context: AudioContext, key: Request, response: Re
   }
 }
 
+/** Store an already-downloaded full body in the edge cache so the next byte
+ * range is sliced locally instead of paying another OCI/HF round trip. The
+ * response is rebuilt with clean headers: per-request markers must never be
+ * served from a cached entry. */
+export function putEdgeBytes(edgeKey: Request | null, bytes: Uint8Array, path: string): Promise<void> {
+  if (!edgeKey) return Promise.resolve();
+  try {
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    if (!cache) return Promise.resolve();
+    const headers = corsHeaders({
+      'Content-Type': mimeType(path),
+      'Cache-Control': `public, max-age=${AUDIO_EDGE_CACHE_TTL_SECONDS}`,
+    });
+    return cache.put(edgeKey, new Response(bytes as BodyInit, { status: 200, headers })).catch(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 function updateExistence(key: string, exists: boolean): void {
   existenceCache.delete(key);
   if (existenceCache.size >= MAX_EXISTENCE_ENTRIES) {
@@ -253,7 +275,7 @@ export async function readBoundedAudio(response: Response): Promise<Uint8Array |
 }
 
 function scheduleCacheUpload(context: AudioContext, config: OciS3Config, key: string, objectPath: string,
-  archiveUrl: string, identity: AudioCacheIdentity, bucket: string): void {
+  archiveUrl: string, identity: AudioCacheIdentity, bucket: string, edgeKey: Request | null): void {
   if (typeof context.waitUntil !== 'function' || inFlightUploads.has(key) || inFlightUploads.size >= MAX_PENDING_CACHE_UPLOADS) return;
   inFlightUploads.add(key);
   const task = uploadTail.then(async () => {
@@ -271,6 +293,9 @@ function scheduleCacheUpload(context: AudioContext, config: OciS3Config, key: st
       // publish downloaded bytes under a superseded source identity.
       const current = await resolveAudioIdentity(context,bucket,identity.path);
       if (!current || current.path !== identity.path || current.revision !== identity.revision) return;
+      // The same verified bytes warm both caches; later ranges then need no
+      // origin request at all, which is what makes pressing play feel instant.
+      await putEdgeBytes(edgeKey, bytes, identity.path);
       const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
       const payloadHash = Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
       if (identity.sha256 && identity.sha256 !== payloadHash) return;
@@ -293,6 +318,40 @@ function scheduleCacheUpload(context: AudioContext, config: OciS3Config, key: st
     }
   });
   uploadTail = task.catch(() => {});
+  context.waitUntil(task);
+}
+
+/** A range read from OCI is fast but never populates the edge cache. Warm a
+ * bounded full copy in the background so the next listener's range is sliced
+ * locally. Failures and superseded revisions are ignored; playback continues. */
+function scheduleOciEdgeWarm(context: AudioContext, config: OciS3Config, objectPath: string,
+  identity: AudioCacheIdentity, bucket: string, edgeKey: Request | null): void {
+  if (!edgeKey || typeof context.waitUntil !== 'function') return;
+  const warmKey = edgeKey.url;
+  if (inFlightEdgeWarms.has(warmKey) || inFlightEdgeWarms.size >= MAX_PENDING_EDGE_WARMS) return;
+  inFlightEdgeWarms.add(warmKey);
+  const task = edgeWarmTail.then(async () => {
+    try {
+      const signed = await signOciS3Request('GET', objectPath, config);
+      const response = await fetch(signed.url, {
+        headers: signed.headers, signal: AbortSignal.timeout(30_000),
+      });
+      if (response.status !== 200 || response.headers.has('content-range')) {
+        await response.body?.cancel().catch(() => {});
+        return;
+      }
+      const bytes = await readBoundedAudio(response);
+      if (!bytes) return;
+      const current = await resolveAudioIdentity(context,bucket,identity.path);
+      if (!current || current.path !== identity.path || current.revision !== identity.revision) return;
+      await putEdgeBytes(edgeKey, bytes, identity.path);
+    } catch {
+      // Best-effort only; the range already streamed to the listener.
+    } finally {
+      inFlightEdgeWarms.delete(warmKey);
+    }
+  });
+  edgeWarmTail = task.catch(() => {});
   context.waitUntil(task);
 }
 
@@ -405,6 +464,7 @@ async function handleAudio(context: AudioContext, head: boolean): Promise<Respon
           // larger. Promoting a full OCI read into it saves the OCI round trip
           // for every later listener in the same colo.
           if (edgeKey && fromOci.status === 200) writeEdgeCache(context, edgeKey, fromOci);
+          else if (edgeKey && range) scheduleOciEdgeWarm(context, config, objectPath, identity, bucket, edgeKey);
           return fromOci;
         }
         if (response.status === 416) {
@@ -450,7 +510,7 @@ async function handleAudio(context: AudioContext, head: boolean): Promise<Respon
     return errorResponse('Remote catalog storage failed', 502, head);
   }
   if (!head && !response.body) return errorResponse('Remote catalog storage returned no audio', 502);
-  if (config && identity && !head) scheduleCacheUpload(context, config, key, objectPath, archiveUrl,identity,bucket);
+  if (config && identity && !head) scheduleCacheUpload(context, config, key, objectPath, archiveUrl,identity,bucket,edgeKey);
   const streamed = streamResponse(response, type, 'MISS-HF-STREAMING', head,revision,requestedRevision);
   // Populate the edge cache only from a complete 200. A 206 is a partial body:
   // cache.put rejects it, and storing it would poison the entry for every

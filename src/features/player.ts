@@ -205,6 +205,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     }
     export function stopPersonalPlaybackForRadio(): void {
       pausePlayback();
+      cancelVariantPreparation();
       parallelDeck.dispose();
       state.activeAudioVersion = 'original';
       audioLoadGeneration += 1;
@@ -233,7 +234,9 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
         playSong(state.currentIndex >= 0 ? state.currentIndex : 0,false,preserve);
         return;
       }
-      if (!parallelDeck.loaded && !currentRadioStation) prepareAudioVersions(state.activeTrack);
+      /* A resumed transport (Media Session, tab return) may never have had a
+         play tap to schedule the decks. Keep that work off the first-byte path. */
+      if (!parallelDeck.loaded && !currentRadioStation) scheduleVariantPreparation(state.activeTrack, audioLoadGeneration);
       const request = playRequestSequence;
       const generation = audioLoadGeneration;
       void state.audio.play().catch((error) => {
@@ -322,6 +325,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       lastPlayRequestAt = Date.now();
       if (!selectedSong) playRequestSequence += 1;
       stopRadio();
+      cancelVariantPreparation();
       parallelDeck.dispose();
       clearPendingAudioMetadata();
       audioVersionMessage = '';
@@ -537,6 +541,29 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     let pendingAudioPosition: number | null = null;
     let pendingAudioMetadata: (() => void) | null = null;
     let audioVersionMessage = '';
+    /* Variant downloads are scheduled, not started on the play tap. They must
+       never compete with the native byte range that produces first audio, but
+       a blocked or very slow play still needs to end up with prepared decks. */
+    let pendingVariantPrep: {generation: number; timer: number; onPlaying: () => void} | null = null;
+    function cancelVariantPreparation(): void {
+      if (!pendingVariantPrep) return;
+      clearTimeout(pendingVariantPrep.timer);
+      state.audio.removeEventListener('playing', pendingVariantPrep.onPlaying);
+      pendingVariantPrep = null;
+    }
+    function scheduleVariantPreparation(song: any, generation: number): void {
+      if (pendingVariantPrep?.generation === generation) return;
+      cancelVariantPreparation();
+      const run = () => {
+        if (pendingVariantPrep?.generation !== generation) return;
+        cancelVariantPreparation();
+        prepareAudioVersions(song);
+      };
+      const onPlaying = () => run();
+      const timer = window.setTimeout(run, 8000);
+      pendingVariantPrep = {generation, timer, onPlaying};
+      state.audio.addEventListener('playing', onPlaying, {once: true});
+    }
     const parallelDeck = new ParallelAudioDeck(state.audio, ensureMusicOutput, (version, message) => {
       state.activeAudioVersion = version;
       audioVersionMessage = message;
@@ -548,12 +575,12 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       if (!Object.keys(files).length) return;
       const sources: VersionSources = {original: [song.url, song.hfUrl].filter(Boolean)};
       for (const [version, file] of Object.entries(files)) {
-        sources[version] = [getAudioStreamUrl(file.path), hfFileUrl(file.path)];
+        sources[version] = [getAudioStreamUrl(file.path, file.revision), hfFileUrl(file.path)];
       }
       parallelDeck.load(sources, resolveAudioVersion(song, state.preferredAudioVersion));
     }
     window.addEventListener('aura:room-mode-changed', () => {
-      if (roomModeActive()) { parallelDeck.dispose(); state.activeAudioVersion = 'original'; }
+      if (roomModeActive()) { cancelVariantPreparation(); parallelDeck.dispose(); state.activeAudioVersion = 'original'; }
       refreshAudioVersionControls();
     });
 
@@ -612,6 +639,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       audioVersionMessage = '';
       const attempt = (resume: boolean) => {
         const source = sources[sourceIndex];
+        cancelVariantPreparation();
         const generation = ++audioLoadGeneration;
         clearPendingAudioMetadata();
         state.activeAudioVersion = source?.version || 'original';
@@ -627,6 +655,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
           sourceIndex += 1;
           if (sources[sourceIndex]) { attempt(shouldResume); return; }
           clearPendingAudioMetadata();
+          cancelVariantPreparation();
           parallelDeck.dispose();
           playbackIntent = false;
           state.isPlaying = false;
@@ -711,12 +740,12 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
          pulled audio the listener never asked for. First play assigns it. */
       if (loadSource) loadAudioVersionSource(song, 'original');
       else { state.activeAudioVersion = 'original'; audioVersionMessage = ''; refreshAudioVersionControls(); }
-      /* Boot primes the player bar with art and metadata only. Preparing the
-         bass / bass-reverb renditions downloads and decodes every version of
-         the track, which must never happen before the listener presses play
-         (tools/bench, docs/performance.md: this was megabytes on mobile). */
-      if (prepareVersions) prepareAudioVersions(song);
+      /* Boot primes the player bar with art and metadata only. On a real play
+         the decks are scheduled after audio starts, so their full-file fetches
+         and loudness work cannot delay the first byte or steal bandwidth from
+         the native range that is already streaming. */
       const generation = audioLoadGeneration;
+      if (prepareVersions) scheduleVariantPreparation(song, generation);
       $('progressFill').style.width = '0%';
       $('fullSeekSlider').value = 0;
       $('fullCurrentTime').textContent = '0:00';

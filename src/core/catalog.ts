@@ -75,10 +75,12 @@ export function normalizeHfArtworkUrl(value: unknown): string {
 /**
  * Edge proxy URL with OCI Hyderabad hot-caching and byte-range streaming.
  */
-export function getAudioStreamUrl(path: string): string {
-  // Bust responses cached by the pre-revision proxy. The server revalidates
-  // unversioned requests against D1 before choosing an OCI content key.
-  return '/api/audio?path=' + encodeURIComponent(path) + '&cache=2';
+export function getAudioStreamUrl(path: string, revision?: string): string {
+  // Bust responses cached by the pre-revision proxy. A matching revision lets
+  // the Worker return cacheable bytes; unversioned requests are revalidated
+  // against D1 before choosing an OCI content key.
+  const hint = revision ? '&v=' + encodeURIComponent(revision) : '';
+  return '/api/audio?path=' + encodeURIComponent(path) + '&cache=2' + hint;
 }
 
 /* YouTube's auto-generated channels publish as "<Artist> - Topic" — strip the

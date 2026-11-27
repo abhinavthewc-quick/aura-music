@@ -312,19 +312,17 @@ import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } fr
       const previous = !!song.favorite;
       song.favorite = !previous;
       if(song.favorite) savedLikeMap[String(song.id)]=true; else delete savedLikeMap[String(song.id)];
-      if (!persistLikedHistory()) {
-        song.favorite = previous;
-        if (previous) savedLikeMap[String(song.id)] = true; else delete savedLikeMap[String(song.id)];
-        toast('Favorites could not be saved. Free browser storage and try again.', 'triangle-exclamation');
-        return;
-      }
+      const persisted = persistLikedHistory();
       // Keep the full-player heart in sync immediately.
-      if(state.currentIndex >= 0 && state.songs[state.currentIndex] && String(state.songs[state.currentIndex].id)===String(song.id)){
-        $('fullLikeBtn').className=`like-btn ${song.favorite?'active':''}`;
-        $('fullLikeBtn').setAttribute('aria-pressed', song.favorite ? 'true' : 'false');
-        $('fullLikeBtn').innerHTML=`<i class="fa-${song.favorite?'solid':'regular'} fa-heart"></i>`;
+      const fullHeart = $('fullLikeBtn');
+      if(fullHeart && state.currentIndex >= 0 && state.songs[state.currentIndex] && String(state.songs[state.currentIndex].id)===String(song.id)){
+        fullHeart.className=`like-btn ${song.favorite?'active':''}`;
+        fullHeart.setAttribute('aria-pressed', song.favorite ? 'true' : 'false');
+        fullHeart.setAttribute('aria-label', `${song.favorite ? 'Unlike' : 'Like'} current song`);
+        fullHeart.innerHTML=`<i class="fa-${song.favorite?'solid':'regular'} fa-heart"></i>`;
       }
       toast(song.favorite ? 'Saved to Liked Songs' : 'Removed from Liked Songs', song.favorite ? 'heart' : 'heart-crack');
+      if (!persisted) toast('Liked for this session only; browser storage is full.', 'circle-info');
       /* Patch the hearts that are already on screen instead of repainting the
          home preview, the rails and the library list for one boolean. */
       document.querySelectorAll<HTMLElement>('[data-like-song-id]').forEach((button) => {
@@ -337,8 +335,9 @@ import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } fr
       });
       refreshFavoriteChrome();
       libraryDirty = true;
-      if($('tabLibrary').classList.contains('active')) {
-        const artistPage = $('librarySongList').querySelector<HTMLElement>('.artist-detail-page');
+      const libraryTab = $('tabLibrary'), libraryList = $('librarySongList');
+      if(libraryTab?.classList.contains('active')) {
+        const artistPage = libraryList?.querySelector<HTMLElement>('.artist-detail-page');
         if (artistPage) refreshArtistPageFavorites(artistPage);
       }
       /* The results panel re-renders itself only when it is actually open. */

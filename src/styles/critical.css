@@ -16,3 +16,6 @@
 @import './home.css';
 @import './player-bar.css';
 @import './effects.css';
+/* Static document markup needs a finished first paint before the app chunk's
+   own sheets are fetched. Keep these rules identical to their app-chunk copies. */
+@import './document.css';

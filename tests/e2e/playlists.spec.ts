@@ -75,6 +75,38 @@ test('stale catalogue indices cannot change the track added or played; numeric l
   expect((await store(page)).playlists.find((item:any) => item.id==='p1').tracks.map((ref:any) => ref.ref)).toContain('id:2');
 });
 
+test('likes stay usable when storage is full and every heart surface stays in sync', async ({page}) => {
+  const evidence = await seedAura(page);
+  await openPlaylist(page);
+  await page.locator('[data-play-playlist]').click();
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.isPlaying)).toBe(true);
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'auraLikedSongs_v2') throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      return original.call(this, key, value);
+    };
+  });
+
+  await page.locator('#miniLikeBtn').click();
+  await expect.poll(() => page.evaluate(() => !!(globalThis as any).state.songs.find((song:any) => song.id===3).favorite)).toBe(true);
+  await expect(page.locator('.toast').filter({hasText:'Liked for this session only'})).toBeVisible();
+  await expect(page.locator('.toast').filter({hasText:'could not be saved'})).toHaveCount(0);
+  await expect(page.locator('#fullLikeBtn')).toHaveAttribute('aria-label', 'Unlike current song');
+  await expect(page.locator('#fullLikeBtn')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.evaluate(() => (globalThis as any).toggleFavorite(null, 1));
+  await page.evaluate(() => (globalThis as any).openPlayerSheet('queue'));
+  const upNextHeart = page.locator('.up-next-action.favorite[data-like-song-id="1"]');
+  await expect(upNextHeart).toHaveAttribute('aria-label', /Unlike/);
+  await expect(upNextHeart).toHaveAttribute('aria-pressed', 'true');
+  await expect(upNextHeart.locator('i')).toHaveClass(/fa-solid/);
+  await upNextHeart.click();
+  await expect.poll(() => page.evaluate(() => !!(globalThis as any).state.songs.find((song:any) => song.id===1).favorite)).toBe(false);
+  await expect(upNextHeart.locator('i')).toHaveClass(/fa-regular/);
+  expect(evidence.pageErrors).toEqual([]);
+});
+
 test('missing tracks stay visible, can be relinked, and a missing local file can be restored', async ({page}) => {
   await seedAura(page,{missingLocal:true}); await openPlaylist(page,'p3');
   await expect(page.locator('.pl-track.is-missing')).toHaveCount(1);

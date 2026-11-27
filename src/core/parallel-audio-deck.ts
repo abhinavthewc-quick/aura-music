@@ -84,9 +84,12 @@ export class ParallelAudioDeck {
       return;
     }
     for (const version of Object.keys(sources) as AudioVersion[]) this.states[version] = 'loading';
-    // All three preparations start together. Each has independent retries.
-    for (const [version, urls] of Object.entries(sources) as [AudioVersion, string[]][]) {
-      void this.prepare(version, urls, generation);
+    // Every version still prepares, but the remembered choice downloads first
+    // so a processed variant becomes switchable as early as possible.
+    const order = [preferred, ...(Object.keys(sources) as AudioVersion[])]
+      .filter((version, index, list) => list.indexOf(version) === index && sources[version]);
+    for (const version of order) {
+      void this.prepare(version, sources[version]!, generation);
     }
     this.notify();
   }

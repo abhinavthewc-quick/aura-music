@@ -157,6 +157,25 @@ test('a signed-in first paint is Home, not the login screen', async ({ page }) =
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraAuthed)).toBe('1');
   await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('aura-loading'))).toBe(false);
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBeTruthy();
+  /* Static overlays and the Home search control are styled by the inlined
+     document sheet, not by the app chunk that this test blocks. */
+  const paint = await page.evaluate(() => {
+    const overlays = [
+      '#trackSheetOverlay', '#playlistModal', '#nameModal', '#editTrackModal',
+      '#settingsModal', '#helpOverlay', '#aboutModal', '#fullPlayerOverlay', '#upNextSheet',
+    ];
+    const hidden = overlays.every((selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return true;
+      const style = getComputedStyle(element);
+      return style.display === 'none' || style.visibility === 'hidden';
+    });
+    const bar = getComputedStyle(document.getElementById('searchBarWrap')!);
+    return { hidden, barBackground: bar.backgroundColor, barBorder: bar.borderTopWidth };
+  });
+  expect(paint.hidden).toBe(true);
+  expect(paint.barBackground).toBe('rgb(10, 10, 10)');
+  expect(paint.barBorder).toBe('1px');
 });
 
 test('a signed-out first paint keeps the login screen', async ({ page }) => {
@@ -166,4 +185,14 @@ test('a signed-out first paint keeps the login screen', async ({ page }) => {
   await expect(page.locator('#welcomeScreen')).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraAuthed)).toBeUndefined();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraGuest)).toBe('1');
+  const hidden = await page.evaluate(() => [
+    '#trackSheetOverlay', '#playlistModal', '#nameModal', '#editTrackModal',
+    '#settingsModal', '#helpOverlay', '#aboutModal', '#fullPlayerOverlay', '#upNextSheet',
+  ].every((selector) => {
+    const element = document.querySelector(selector);
+    if (!element) return true;
+    const style = getComputedStyle(element);
+    return style.display === 'none' || style.visibility === 'hidden';
+  }));
+  expect(hidden).toBe(true);
 });
