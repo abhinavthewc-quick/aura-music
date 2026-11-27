@@ -419,6 +419,9 @@ for (const viewport of surfaceViewports) {
       await namedVisibleButtons(page);
       await receivesPointer(page.locator('#fullPlayBtn'));
       await targets44(page.locator('#fullSeekSlider'));
+      await expect(page.locator('#fullTitle')).toHaveCSS('font-size', '30px');
+      await expect(page.locator('#fullPlayBtn')).toHaveCSS('width', '74px');
+      await expect(page.locator('#fullPlayerOverlay')).toHaveCSS('background-image', /linear-gradient/);
     }
     if (viewport.width >= 900) await page.locator('#miniExpandBtn').click();
     else await page.locator('#closeFullPlayerBtn').click();
