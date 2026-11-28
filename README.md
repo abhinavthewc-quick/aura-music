@@ -32,7 +32,8 @@ queue, settings) stays in your browser.
 - **Library search** — filters the Aura catalogue by title, artist, album,
   film, favourites, and recent plays. It never mixes preview tracks from other
   services into the library. Local files is an actual filter; search does not
-  promise podcasts or a new acquisition service.
+  promise podcasts or a new acquisition service. Result rows use a scoped button
+  reset so they stay transparent and aligned with the dark theme.
 - **Local audio** — import device files into IndexedDB with filename-based
   title/artist metadata; Restore reconnects a missing blob without losing its
   playlist identity. This is personal audio, not shared-catalogue acquisition.
@@ -43,7 +44,17 @@ queue, settings) stays in your browser.
   transaction locks coordinate cross-tab writes.
 - **Player** — one collection/queue/history domain for Next/Previous, shuffle,
   off/all/one repeat, natural end and media keys; HTML audio and the official
-  YouTube iframe remain playback backends inside that domain.
+  YouTube iframe remain playback backends inside that domain. The full-screen
+  Now Playing view uses a deep-red record-sleeve design with large cover art and
+  title, a sound-mode dropdown, prominent transport controls and Lyrics / Related
+  / Up next actions. It adapts from phones to the desktop queue panel.
+- **Direct boot** — signed-in visitors go straight to Home. There is no intro
+  splash and no unstyled flash: the Home shell, skeleton rails and first-paint
+  CSS ship in the document, and the catalogue fills the rails in place. Guests
+  still see only the sign-in screen.
+- **Likes** — favourites stay local to the browser, survive a full localStorage
+  by falling back to a compact record, and keep every heart surface in sync.
+  A fixed broken-heart icon and guarded DOM lookups avoid broken states.
 - **Live radio** — thousands of stations via radio-browser.info plus custom
   stream URLs.
 - **Listen Together** — synchronized rooms over WebSocket + a Cloudflare
@@ -51,14 +62,23 @@ queue, settings) stays in your browser.
 - **Discord presence** — a companion [PreMiD activity](premid/README.md) shows
   the current track, artist, cover art and progress, with a deep link back to
   the exact song.
-- **Archive streaming** — catalogue audio normally starts through `/api/audio`,
-  with direct Hugging Face fallback. OCI hot caching is optional, uses server
-  environment credentials only, and exposes private aggregate diagnostics.
+- **Archive streaming** — catalogue audio starts immediately through
+  `/api/audio` using progressive HTTP Range requests, with direct Hugging Face
+  fallback. The Worker uses revision-aware cache keys, promotes range misses into
+  a bounded full-body edge warm, and reads OCI/HF through short timeouts so later
+  listeners are served from the local edge. OCI hot caching is optional, uses
+  server environment credentials only, and exposes private aggregate diagnostics.
 - **Song versions** — switch between Original, Bass boosted, and Bass + reverb
   from preprocessed catalogue files, keeping the song's identity and timestamp.
-  See [preprocessed versions](docs/audio-versions.md) for bucket preparation.
-- **Canonical design** — true black, graphite surfaces and restrained brass;
-  artwork supplies the player color instead of competing glass/gradient themes.
+  The selected sound is the one that streams and downloads: other variants are
+  fetched only when you choose them. Loudness matching runs in a Web Worker rather
+  than blocking playback, and processed variants use compensated gain with peak
+  limiting. See [preprocessed versions](docs/audio-versions.md) for bucket
+  preparation.
+- **Canonical design** — true black, graphite surfaces and restrained brass
+  across the app; artwork supplies the player color instead of competing
+  glass/gradient themes. The full-screen player is the one deliberate exception:
+  a deep red sleeve frames the artwork while the controls stay quiet and legible.
 - **Submission pipeline** — AURA FARMER accepts YouTube links in Discord, while
   the private admin panel moderates the queue and GitHub Actions downloads,
   tags, uploads, and updates `manifest.json`.
@@ -74,6 +94,7 @@ queue, settings) stays in your browser.
 | Library storage | Hugging Face storage bucket |
 | Upload pipeline | GitHub Actions, `yt-dlp`, ffmpeg, `mutagen`, `huggingface_hub` |
 | Auth | Google Identity Services + local PBKDF2 fallback |
+| Audio | HTMLAudioElement Range streaming, Web Audio crossfade deck, loudness Web Worker |
 | Presence | PreMiD v2 activity (Discord OAuth `activities.write`) |
 
 ## Quick start
@@ -109,7 +130,7 @@ work with no provider keys. Rooms need the worker running locally — see
 
 ```text
 aura-music/
-├── index.html            # main app shell + markup
+├── index.html            # main app shell + first-paint markup
 ├── admin.html            # library/download admin panel
 ├── rooms.html            # Listen Together page
 ├── src/
@@ -118,10 +139,11 @@ aura-music/
 │   ├── expose.ts         # exposes inline-handler functions on globalThis
 │   ├── core/             # config, state, catalogue, auth, presence, DOM utils
 │   ├── features/         # player, queue, library, search, radio, home, ambience…
-│   ├── ui/               # loader, login, navigation, mini player, a11y
+│   ├── ui/               # orb, login, navigation, mini player, a11y
+│   ├── workers/          # loudness measurement/matching Web Worker
 │   ├── rooms/            # room client, referee, sync, Web Audio engine
 │   ├── admin/            # admin panel logic
-│   └── styles/           # CSS, imported in one cascade order
+│   └── styles/           # inlined critical + app-chunk CSS, one cascade order
 ├── functions/api/        # Pages: /api/admin, /api/audio, /api/bot, /api/rooms
 ├── functions/lib/        # server-only OCI signing/cache helpers
 ├── lib/                  # sealed-box helper for GitHub secret encryption
@@ -188,7 +210,8 @@ admin allow-list. The library bucket and the Pages deployment are configured
 for one owner; a fork needs its own bucket, Google client ID, Pages env vars and
 worker URL. An application-wide license is not declared; bundled third-party
 code and the project-local design skill retain their own notices. The unused
-React wrapper was removed; the licensed vanilla loader renderer remains.
+React wrapper was removed, and the licensed vanilla loader renderer is no longer
+used at boot now that the app goes straight to Home.
 
 The [Telepathy experiment](experiments/telepathy/README.md) is kept only for
 research, with explicit packaging, pinned tested dependencies and **14 passing
