@@ -116,6 +116,8 @@ for (const width of [320, 390, 900, 1440]) {
       if (width >= 900) return;
       const open = await page.locator('#fullVersionControl').evaluate((el) => el.classList.contains('menu-open'));
       if (!open) await page.locator('#fullSoundModeBtn').click();
+      await expect(page.locator('#fullAudioVersion')).toBeVisible();
+      await expect(page.locator('#fullSoundModeBtn')).toHaveAttribute('aria-expanded', 'true');
     };
     if (width < 900) {
       await page.locator('#currentTitle').click();
@@ -325,7 +327,9 @@ test('resuming a suspended audio engine realigns every sound to the native playh
     return {before, resumed, offsets, paused:(globalThis as any).state.audio.paused, version:(globalThis as any).state.activeAudioVersion};
   });
   expect(result.resumed).toBeGreaterThan(result.before + .2);
-  expect(result.offsets).toHaveLength(3);
+  // Only the audible version is restarted now; silent lanes are started on
+  // selection instead of running for the whole track.
+  expect(result.offsets).toHaveLength(1);
   for (const {offset, playhead} of result.offsets) {
     expect(offset).toBeGreaterThanOrEqual(result.resumed - .05);
     expect(Math.abs(offset - playhead)).toBeLessThan(.05);

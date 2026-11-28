@@ -1,5 +1,5 @@
 import type { AudioVersion } from './audio-versions';
-import { bufferChannels, matchLevelToReference, measureAudioBuffer, toAudioBuffer, type LoudnessStats } from './loudness';
+import { matchLevelToReference, measureLoudness, toAudioBuffer, type LoudnessStats } from './loudness';
 
 export type VersionSources = Partial<Record<AudioVersion, string[]>>;
 export type VersionLoadState = 'loading' | 'ready' | 'failed';
@@ -18,6 +18,9 @@ export class ParallelAudioDeck {
   private sourceBuffers = new Map<AudioVersion, AudioBuffer>();
   private gains = new Map<AudioVersion, number>();
   private reference: LoudnessStats | null = null;
+  private loudnessWorker: Worker | null = null;
+  private workerRequests = new Map<number, {resolve: (value: any) => void; reject: (error: Error) => void}>();
+  private workerId = 0;
   private voices = new Map<AudioVersion, Voice>();
   private abort: AbortController | null = null;
   private generation = 0;
@@ -57,6 +60,98 @@ export class ParallelAudioDeck {
     transport.addEventListener('volumechange', () => {
       if (this.master) this.master.gain.setTargetAtTime(transport.volume, this.output.context.currentTime, .01);
     });
+  }
+
+  /** Loudness analysis is the only CPU-heavy step here: a five-minute stereo
+   * rendition takes seconds of JS. Keep it in a worker so the audio thread and
+   * the control thread never stall while a track is playing. */
+  private ensureLoudnessWorker(): Worker | null {
+    if (this.loudnessWorker) return this.loudnessWorker;
+    if (typeof Worker === 'undefined') return null;
+    try {
+      const worker = new Worker(new URL('../workers/loudness.worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (event) => {
+        const pending = this.workerRequests.get(event.data.id);
+        if (!pending) return;
+        this.workerRequests.delete(event.data.id);
+        if (event.data.error) pending.reject(new Error(event.data.error));
+        else pending.resolve(event.data);
+      };
+      worker.onerror = () => {
+        for (const pending of this.workerRequests.values()) pending.reject(new Error('Loudness worker failed'));
+        this.workerRequests.clear();
+        this.loudnessWorker?.terminate();
+        this.loudnessWorker = null;
+      };
+      this.loudnessWorker = worker;
+      return worker;
+    } catch {
+      return null;
+    }
+  }
+
+  private callLoudnessWorker(message: Record<string, unknown>, transfer: ArrayBuffer[]): Promise<any> {
+    const worker = this.ensureLoudnessWorker();
+    if (!worker) return Promise.reject(new Error('Worker unavailable'));
+    const id = ++this.workerId;
+    return new Promise((resolve, reject) => {
+      this.workerRequests.set(id, {resolve, reject});
+      worker.postMessage({...message, id}, transfer);
+    });
+  }
+
+  private channelCopies(buffer: AudioBuffer): Float32Array[] {
+    const channels: Float32Array[] = [];
+    for (let index = 0; index < buffer.numberOfChannels; index++) {
+      channels.push(new Float32Array(buffer.getChannelData(index)));
+    }
+    return channels;
+  }
+
+  private async measureBuffer(buffer: AudioBuffer): Promise<LoudnessStats> {
+    const channels = this.channelCopies(buffer);
+    try {
+      const result = await this.callLoudnessWorker(
+        {type: 'measure', channels, sampleRate: buffer.sampleRate},
+        channels.map((channel) => channel.buffer as ArrayBuffer),
+      );
+      return result.stats as LoudnessStats;
+    } catch {
+      // Worker unavailable only in old browsers: keep the feature working.
+      return measureLoudness(channels, buffer.sampleRate);
+    }
+  }
+
+  private async matchBuffer(version: AudioVersion, source: AudioBuffer): Promise<AudioBuffer | null> {
+    if (!this.reference) return null;
+    const channels = this.channelCopies(source);
+    try {
+      const result = await this.callLoudnessWorker(
+        {type: 'match', channels, sampleRate: source.sampleRate, referenceLufs: this.reference.lufs},
+        channels.map((channel) => channel.buffer as ArrayBuffer),
+      );
+      this.gains.set(version, result.gainDb || 0);
+      return toAudioBuffer(source, result.channels as Float32Array[]);
+    } catch {
+      const result = matchLevelToReference(channels, source.sampleRate, this.reference.lufs);
+      if (!result) return source;
+      this.gains.set(version, result.gainDb);
+      return toAudioBuffer(source, result.channels);
+    }
+  }
+
+  private async publishPendingVariants(generation: number): Promise<void> {
+    for (const [version, source] of [...this.sourceBuffers]) {
+      if (generation !== this.generation) return;
+      const matched = await this.matchBuffer(version, source);
+      if (generation !== this.generation) return;
+      if (!matched) continue;
+      this.buffers.set(version, matched);
+      this.sourceBuffers.delete(version);
+      this.states[version] = 'ready';
+      this.notify();
+      void this.activate();
+    }
   }
 
   load(sources: VersionSources, preferred: AudioVersion): void {
@@ -123,12 +218,12 @@ export class ParallelAudioDeck {
         if (generation !== this.generation) return;
         const buffer = await context.decodeAudioData(bytes);
         if (generation !== this.generation) return;
-        const ready = this.levelMatch(version, buffer);
-        this.buffers.set(version, ready.buffer);
-        this.states[version] = 'ready';
-        if (this.running) this.addVoice(version);
-        this.notify();
-        void this.activate();
+        await this.acceptDecoded(version, buffer, generation);
+        if (generation !== this.generation) return;
+        if (this.states[version] === 'ready') {
+          this.notify();
+          void this.activate();
+        }
         return;
       } catch {
         if (generation !== this.generation || signal.aborted) return;
@@ -138,6 +233,15 @@ export class ParallelAudioDeck {
       }
     }
     if (generation !== this.generation) return;
+    if (version === 'original') {
+      // No reference is available. Publish the stashed renditions unmatched so
+      // they remain switchable rather than being stuck in "Preparing" forever.
+      for (const [other, source] of this.sourceBuffers) {
+        if (this.buffers.has(other)) continue;
+        this.buffers.set(other, source);
+        this.states[other] = 'ready';
+      }
+    }
     this.states[version] = 'failed';
     const requested = this.requested === version;
     if (requested) this.requested = this.active;
@@ -151,42 +255,27 @@ export class ParallelAudioDeck {
   }
 
   /**
-   * Level-match a decoded rendition to the song's original.
-   *
-   * Prepared renditions ship ~8.5 LU quieter than the original they belong to,
-   * so switching variants jumped in loudness. Renditions are lifted to the
-   * original's measured loudness (never the other way around) under a peak
-   * ceiling. The original itself is only measured; it is never touched.
-   *
-   * A rendition can finish decoding before the original, so it is kept aside
-   * untouched and matched as soon as the reference exists.
+   * Publish a decoded buffer only when it is safe to play. The Original is the
+   * loudness reference; a rendition stays unpublished until it has been matched
+   * to that reference, so no stale, quiet buffer can ever be engaged.
    */
-  private levelMatch(version: AudioVersion, buffer: AudioBuffer): {buffer: AudioBuffer} {
-    const stats = measureAudioBuffer(buffer);
+  private async acceptDecoded(version: AudioVersion, buffer: AudioBuffer, generation: number): Promise<void> {
     if (version === 'original') {
-      this.reference = stats;
-      // Re-match renditions that finished before the reference existed.
-      for (const [other, source] of this.sourceBuffers) {
-        if (other === 'original') continue;
-        if (this.reference) this.buffers.set(other, this.matchedBuffer(other, source));
-      }
-      return {buffer};
+      this.reference = await this.measureBuffer(buffer);
+      if (generation !== this.generation) return;
+      this.buffers.set(version, buffer);
+      this.states[version] = 'ready';
+      await this.publishPendingVariants(generation);
+      return;
     }
     if (!this.reference) {
       this.sourceBuffers.set(version, buffer);
-      return {buffer};
+      return;
     }
-    return {buffer: this.matchedBuffer(version, buffer, stats)};
-  }
-
-  /** Apply the reference correction to a rendition's untouched source buffer. */
-  private matchedBuffer(version: AudioVersion, source: AudioBuffer, precomputed?: LoudnessStats): AudioBuffer {
-    const reference = this.reference;
-    if (!reference || version === 'original') return source;
-    const result = matchLevelToReference(bufferChannels(source), source.sampleRate, reference.lufs, precomputed);
-    const applied = result?.gainDb ?? 0;
-    this.gains.set(version, applied);
-    return result ? toAudioBuffer(source, result.channels) : source;
+    const matched = await this.matchBuffer(version, buffer);
+    if (generation !== this.generation) return;
+    this.buffers.set(version, matched || buffer);
+    this.states[version] = 'ready';
   }
 
   private async activate(): Promise<void> {
@@ -211,6 +300,14 @@ export class ParallelAudioDeck {
       this.notify();
       return;
     }
+    const handoff = !this.engaged;
+    if (!handoff && this.running && target === this.active && this.voices.has(target)) {
+      // A rendition finishing in the background must not restart an identical
+      // fade that is already settling on the selected sound.
+      this.notify();
+      return;
+    }
+    const rearm = !this.running;
     const generation = this.generation, activation = ++this.activation;
     const {context} = this.output;
     try { if (context.state !== 'running') await context.resume(); } catch { return; }
@@ -220,10 +317,10 @@ export class ParallelAudioDeck {
       this.startTime = context.currentTime;
       this.startOffset = this.transport.currentTime;
       this.running = true;
-      for (const version of this.buffers.keys()) this.addVoice(version);
     }
+    // A variant published after the first handoff still needs its own source.
+    this.addVoice(target);
     if (!this.voices.has(target)) return;
-    const handoff = !this.engaged;
     if (!this.ownsMute) {
       this.previousMute = this.transport.muted;
       this.ownsMute = true;
@@ -235,12 +332,15 @@ export class ParallelAudioDeck {
     // midpoint. Retargeting a fade holds its actual instantaneous gain.
     for (const [version, voice] of this.voices) {
       const gain = voice.gain.gain;
-      // The first handoff replaces the same original at the same level. It
-      // must not introduce a fade-in dip while downloads finish in the background.
-      if (handoff && target === 'original' && version === target) gain.setValueAtTime(1, when);
+      // The first handoff replaces the native stream at the same playhead.
+      // Starting at full level avoids a 120 ms dip into near-silence.
+      if (handoff && version === target) gain.setValueAtTime(1, when);
       if (typeof gain.cancelAndHoldAtTime === 'function') gain.cancelAndHoldAtTime(when);
       else { const value = gain.value; gain.cancelScheduledValues(when); gain.setValueAtTime(value, when); }
-      gain.linearRampToValueAtTime(version === target ? 1 : 0, when + VERSION_FADE_SECONDS);
+      // After a waiting/pause/seek the element was muted with no voices. Reach
+      // the final level quickly instead of fading up from silence for 120 ms.
+      const fade = rearm ? .005 : VERSION_FADE_SECONDS;
+      gain.linearRampToValueAtTime(version === target ? 1 : 0, when + fade);
     }
     this.active = target;
     this.notify();
@@ -282,6 +382,8 @@ export class ParallelAudioDeck {
     this.generation++;
     this.activation++;
     this.enabled = false;
+    for (const pending of this.workerRequests.values()) pending.reject(new Error('Track changed'));
+    this.workerRequests.clear();
     this.abort?.abort();
     this.abort = null;
     this.stopVoices();
