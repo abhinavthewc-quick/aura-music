@@ -101,6 +101,10 @@ function errorResponse(message: string, status: number, head = false, extra: Rec
 /** Edge-cache a track for a day. The key carries the revision, so a re-published
  * rendition is a different entry and can never serve stale bytes. */
 export const AUDIO_EDGE_CACHE_TTL_SECONDS = 86_400;
+/* How long a rendition request will wait for the bucket index before it falls
+   back to the registry's answer. An in-isolate cache hit answers immediately;
+   this only bounds the cold case. */
+const INDEX_WAIT_MS = 900;
 
 /**
  * Cache key for a track revision.
@@ -532,7 +536,13 @@ async function handleAudio(context: AudioContext, head: boolean): Promise<Respon
      with a revision these responses become immutable and edge-cacheable instead
      of a revalidated round trip to the archive on every listen. */
   if (path.startsWith('stream/') || path.startsWith('versions/')) {
-    const published = await publishedRevision(bucket, path);
+    /* Playback never waits on this: a cold isolate reads the index in the
+       background and serves this one request revalidated, which is exactly what
+       happened before the index existed. */
+    const published = await Promise.race([
+      publishedRevision(bucket, path),
+      new Promise<string>((resolve) => setTimeout(() => resolve(''), INDEX_WAIT_MS)),
+    ]).catch(() => '');
     if (published && published !== identity?.revision) {
       identity = {path: identity?.path || path, revision: published};
     }
