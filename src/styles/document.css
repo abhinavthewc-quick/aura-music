@@ -1,3 +1,6 @@
+html[data-aura-authed] .welcome-screen { display: none; }
+html[data-aura-guest] .app-container { display: none; }
+
 /* Markup that ships in index.html must look finished before the app chunk
    arrives. The landing sheet is the only CSS inlined into the document, so the
    first-paint rules for these static elements live here. The app chunk repeats

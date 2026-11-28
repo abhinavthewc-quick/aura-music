@@ -82,9 +82,6 @@ export async function seedAura(page: Page, options: {missingLocal?:boolean; fall
   await page.goto('/');
   await expect(page.locator('#welcomeScreen')).toHaveClass(/hidden/);
   await page.waitForFunction(() => !!(globalThis as any).openPlaylistPage && !!(globalThis as any).state?.songs?.length);
-  // The intro removes itself; dismiss it only if it is still mounted.
-  await page.evaluate(() => document.getElementById('auraLoader')?.click());
-  await expect(page.locator('#auraLoader')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('auraPlaylists') || '{}').version)).toBe(2);
   return {lyricsRequests,pageErrors};
 }

@@ -125,6 +125,7 @@ test('reordering is keyboard accessible and nested Edit only edits once', async 
   await page.getByRole('button',{name:'Edit Night test'}).focus(); await page.keyboard.press('Enter');
   await expect(page.locator('#playlistModal')).toHaveClass(/active/); await expect(page.locator('#tabPlaylists')).toHaveClass(/active/);
   await page.keyboard.press('Escape'); await openPlaylist(page);
+  await expect(page.locator('[data-track-ref]')).toHaveCount(2);
   await page.getByRole('button',{name:'Move Alpha up'}).focus(); await page.keyboard.press('Enter');
   await expect(page.locator('[data-track-ref]').first()).toHaveAttribute('data-track-ref','id:1');
   await page.getByRole('button',{name:'Play Alpha by Aura Test'}).focus(); await page.keyboard.press('Space');
