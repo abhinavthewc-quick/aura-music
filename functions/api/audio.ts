@@ -15,6 +15,7 @@ import {
 } from '../lib/ociS3';
 import { archiveAudioIdentity, audioCachePath, audioCachePrefix, registryAudioIdentity,
   type AudioCacheIdentity } from '../lib/audio-cache';
+import { publishedRevision } from '../lib/stream-index';
 import type { VersionDatabase } from '../lib/version-registry';
 
 export interface AudioEnv {
@@ -525,13 +526,24 @@ async function handleAudio(context: AudioContext, head: boolean): Promise<Respon
   }
   let archiveUrl = `https://huggingface.co/buckets/${bucket}/resolve/${encodeS3ObjectKey(path)}`;
   const type = mimeType(path);
-  const identity = config ? await resolveAudioIdentity(context,bucket,path) : null;
+  let identity = config ? await resolveAudioIdentity(context,bucket,path) : null;
+  /* Renditions and streaming encodes are published by the encoder, not by the
+     registry, so D1 cannot say which revision is current. The bucket index can:
+     with a revision these responses become immutable and edge-cacheable instead
+     of a revalidated round trip to the archive on every listen. */
+  if (path.startsWith('stream/') || path.startsWith('versions/')) {
+    const published = await publishedRevision(bucket, path);
+    if (published && published !== identity?.revision) {
+      identity = {path: identity?.path || path, revision: published};
+    }
+  }
   if (identity) {
     path = identity.path;
     archiveUrl = `https://huggingface.co/buckets/${bucket}/resolve/${encodeS3ObjectKey(path)}`;
   }
   const objectPath = identity ? await audioCachePath(bucket,identity) : '';
-  const key = identity ? `${config.namespace}/${config.region}/${config.bucket}/${objectPath}` : '';
+  // The hot-cache key is an OCI address: without OCI there is no key to build.
+  const key = config && identity ? `${config.namespace}/${config.region}/${config.bucket}/${objectPath}` : '';
   const revision = identity?.revision || '';
   const requestedRevision = url.searchParams.get('v') || '';
 

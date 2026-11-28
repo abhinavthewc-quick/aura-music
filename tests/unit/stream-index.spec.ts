@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { onRequestGet as audio } from '../../functions/api/audio';
 import { onRequestGet as catalog } from '../../functions/api/catalog';
 import { onRequestGet as versions } from '../../functions/api/versions';
-import { mergeVersions, parseStreamIndex, resetStreamIndexCache } from '../../functions/lib/stream-index';
+import { mergeVersions, parseStreamIndex, publishedRevision, resetStreamIndexCache } from '../../functions/lib/stream-index';
 import { tracksFromCatalogResponse } from '../../src/core/catalog';
 
 /* The streaming index is an overlay published by the encoder, not by D1. These
@@ -139,4 +140,38 @@ test('/api/catalog plays the stream even when the registry is unreachable', asyn
     expect(decodeURIComponent(rebuilt.url)).toContain('path=stream/prXvpLr8WIs.m4a');
     expect(rebuilt.hfPath).toBe(AUDIO);
   } finally { restore(); }
+});
+
+test('the published revision is what makes a stream immutable and edge-cacheable', async () => {
+  const originalFetch = globalThis.fetch;
+  const cache = new FakeCache();
+  (globalThis as any).caches = {default: cache};
+  globalThis.fetch = (async (input: any) => {
+    const url = String(input?.url || input);
+    if (url.includes('catalog/streams.json')) return Response.json(overlay);
+    return new Response(new Uint8Array(2048).fill(7), {status: 200});
+  }) as typeof fetch;
+  try {
+    expect(await publishedRevision('Angelrider/sonora', 'stream/prXvpLr8WIs.m4a')).toBe('new-3');
+    expect(await publishedRevision('Angelrider/sonora', 'stream/unknown.m4a')).toBe('');
+
+    const request = () => new Request('https://aura.test/api/audio?path=stream%2FprXvpLr8WIs.m4a&cache=2&v=new-3');
+    const first = await audio({request: request(), env: {}, waitUntil: () => {}} as any);
+    expect(first.status).toBe(200);
+    expect(first.headers.get('x-aura-revision')).toBe('new-3');
+    // Immutable only when the caller pinned the same revision the encoder published.
+    expect(first.headers.get('cache-control')).toContain('immutable');
+    await first.arrayBuffer();
+
+    const second = await audio({request: request(), env: {}, waitUntil: () => {}} as any);
+    expect(second.headers.get('x-aura-cache')).toBe('HIT-EDGE');
+    await second.arrayBuffer();
+
+    const stale = await audio({request: new Request('https://aura.test/api/audio?path=stream%2FprXvpLr8WIs.m4a&v=old'), env: {}, waitUntil: () => {}} as any);
+    expect(stale.headers.get('cache-control')).toContain('must-revalidate');
+    await stale.arrayBuffer();
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete (globalThis as any).caches;
+  }
 });

@@ -50,6 +50,26 @@ function entry(value: unknown): StreamEntry | null {
   return out;
 }
 
+/**
+ * The revision the encoder published for one file, if any.
+ *
+ * The audio endpoint needs it for paths D1 does not describe (the streaming
+ * encodes) and for renditions whose bytes were replaced outside the registry.
+ * Knowing the revision is what makes a response immutable and edge-cacheable;
+ * without it every listen is a conditional trip to the bucket.
+ */
+export async function publishedRevision(bucket: string, path: string): Promise<string> {
+  const index = await readStreamIndex(bucket);
+  if (!index) return '';
+  for (const files of Object.values(index.tracks)) {
+    for (const mode of ['stream', 'bass', 'bass-reverb'] as const) {
+      const file = files[mode];
+      if (file && file.path === path && file.revision) return file.revision;
+    }
+  }
+  return '';
+}
+
 export function parseStreamIndex(value: unknown): StreamIndex | null {
   const data = value as any;
   if (!data || data.v !== 1 || !data.tracks || typeof data.tracks !== 'object' || Array.isArray(data.tracks)) return null;
