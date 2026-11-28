@@ -34,6 +34,38 @@ function mockedFetch(responseForCall: (call: typeof calls[number]) => Response |
   responder = responseForCall;
 }
 
+class AudioEdgeCache {
+  store = new Map<string, Response>();
+  async put(request: Request, response: Response): Promise<void> {
+    if (response.status === 206) throw new Error('Cannot cache a 206 Partial Content response');
+    this.store.set(request.url, response);
+  }
+  async match(request: Request): Promise<Response | undefined> {
+    const stored = this.store.get(request.url);
+    if (!stored) return undefined;
+    const range = request.headers.get('range');
+    if (!range) return stored.clone();
+    const [, startRaw, endRaw] = /^bytes=(\d*)-(\d*)$/.exec(range) || [];
+    const body = await stored.clone().arrayBuffer();
+    const start = startRaw ? Number(startRaw) : 0;
+    const end = endRaw ? Number(endRaw) : body.byteLength - 1;
+    return new Response(body.slice(start, end + 1), {
+      status: 206,
+      headers: {'content-range': `bytes ${start}-${end}/${body.byteLength}`},
+    });
+  }
+}
+
+function installAudioCache(): AudioEdgeCache {
+  const cache = new AudioEdgeCache();
+  (globalThis as any).caches = { default: cache };
+  return cache;
+}
+
+function uninstallAudioCache(): void {
+  delete (globalThis as any).caches;
+}
+
 test.beforeEach(() => {
   calls = [];
   warnings = [];
@@ -369,8 +401,130 @@ test('client revision hints affect HTTP caching while server metadata selects th
   const hinted=await onRequestGet({request:new Request(`https://aura.example/api/audio?path=${path}&v=untrusted`),env:completeEnv});
   expect(hinted.headers.get('cache-control')).toContain('must-revalidate');
   const matching=await onRequestGet({request:new Request(`https://aura.example/api/audio?path=${path}&v=${revision}`),env:completeEnv});
-  expect(matching.headers.get('cache-control')).toBe('public, max-age=3600');
+  // A pinned revision is content-addressed: the browser may keep it for a day
+  // and never revalidate, which is what makes a replay a local cache read.
+  expect(matching.headers.get('cache-control')).toBe('public, max-age=86400, immutable');
   expect(new Set(urls).size).toBe(1);
+});
+
+test('a warm=meta request resolves the hot copy without streaming any bytes', async () => {
+  mockedFetch(call => {
+    expect(call.url).toContain('oraclecloud.com');
+    expect(call.method).toBe('HEAD');
+    return new Response(null, {status: 200});
+  });
+  const response = await onRequestGet({
+    request: new Request(`https://aura.example/api/audio?path=warm-meta.mp3&cache=2&warm=meta`), env: completeEnv,
+  });
+  expect(response.status).toBe(204);
+  expect(response.headers.get('x-aura-cache')).toBe('WARM-OCI');
+  expect(response.headers.get('x-aura-revision')).toBe('a'.repeat(64));
+  // No media byte is transferred: the listener's own request does that.
+  expect(calls.map((call) => call.method)).toEqual(['HEAD']);
+});
+
+test('a warm=full request stores the whole track at the edge without blocking the client', async () => {
+  const cache = installAudioCache();
+  const jobs: Promise<unknown>[] = [];
+  try {
+    mockedFetch(call => {
+      if (call.url.includes('huggingface.co')) {
+        return new Response('archive-bytes', {headers: {'Content-Type': 'audio/mpeg', 'Content-Length': '13'}});
+      }
+      // Cold hot-cache: the archive is the source.
+      return new Response(null, {status: 404});
+    });
+    const response = await onRequestGet({
+      request: new Request('https://aura.example/api/audio?path=warm-full.mp3&cache=2&warm=full'),
+      env: completeEnv, waitUntil: (job) => jobs.push(job),
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get('x-aura-cache')).toBe('WARMED-ARCHIVE');
+    await Promise.all(jobs);
+
+    const stored = [...cache.store.entries()].find(([key]) => key.includes('warm-full') && !key.includes('__aura_audio'));
+    expect(stored).toBeDefined();
+    const body = await stored![1].clone().arrayBuffer();
+    expect(new TextDecoder().decode(body)).toBe('archive-bytes');
+    // The stored copy is a plain 200 with an explicit TTL. A 206 would have
+    // been rejected by cache.put and left the track cold forever.
+    expect(stored![1].status).toBe(200);
+    expect(stored![1].headers.get('cache-control')).toContain('max-age=86400');
+
+    // The next real request — a media element's opening range — is a hit.
+    const ranged = await onRequestGet({
+      request: new Request('https://aura.example/api/audio?path=warm-full.mp3&cache=2', {headers: {Range: 'bytes=0-3'}}),
+      env: completeEnv,
+    });
+    expect(ranged.status).toBe(206);
+    expect(ranged.headers.get('x-aura-cache')).toBe('HIT-EDGE');
+    expect(await ranged.text()).toBe('arch');
+  } finally {
+    uninstallAudioCache();
+  }
+});
+
+test('a warm that is already cached answers 204 instead of streaming the file', async () => {
+  const cache = installAudioCache();
+  const jobs: Promise<unknown>[] = [];
+  let archiveReads = 0;
+  try {
+    mockedFetch(call => {
+      if (call.url.includes('huggingface.co')) {
+        archiveReads += 1;
+        return new Response('archive-bytes', {headers: {'Content-Type': 'audio/mpeg', 'Content-Length': '13'}});
+      }
+      return new Response(null, {status: 404});
+    });
+    const fill = await onRequestGet({
+      request: new Request('https://aura.example/api/audio?path=warm-already.mp3&cache=2&warm=full'),
+      env: completeEnv, waitUntil: (job) => jobs.push(job),
+    });
+    expect(fill.status).toBe(204);
+    await Promise.all(jobs);
+    const second = await onRequestGet({
+      request: new Request('https://aura.example/api/audio?path=warm-already.mp3&cache=2&warm=full'),
+      env: completeEnv,
+    });
+    // Warming is a promise about someone else's download. Handing the body back
+    // here would put the whole track on the listener's meter.
+    expect(second.status).toBe(204);
+    expect(second.headers.get('x-aura-cache')).toBe('HIT-EDGE');
+    expect(await second.text()).toBe('');
+    expect(archiveReads).toBe(1);
+    expect(cache.store.size).toBeGreaterThan(0);
+  } finally {
+    uninstallAudioCache();
+  }
+});
+
+test('a HEAD carrying warm is treated as a normal metadata probe', async () => {
+  mockedFetch(call => call.method === 'HEAD'
+    ? new Response(null, {status: 200, headers: {'Content-Length': '50', 'Content-Type': 'audio/mpeg'}})
+    : new Response('audio'));
+  const response = await onRequestHead({
+    request: new Request('https://aura.example/api/audio?path=warm-head.mp3&warm=full'), env: completeEnv,
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-length')).toBe('50');
+  expect(response.headers.get('x-aura-cache')).not.toBe('HIT-EDGE');
+});
+
+test('a slow hot-copy probe never blocks the first byte; the archive answers instead', async () => {
+  let releaseHead!: () => void;
+  const headGate = new Promise<void>(resolve => { releaseHead = resolve; });
+  mockedFetch(async call => {
+    if (call.url.includes('oraclecloud.com')) { await headGate; return new Response(null, {status: 200}); }
+    return new Response('archive-first', {headers: {'Content-Type': 'audio/mpeg'}});
+  });
+  const started = Date.now();
+  const response = await onRequestGet({request: audioRequest('slow-probe.mp3'), env: completeEnv});
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('archive-first');
+  // The soft deadline is 250 ms; a hot copy that never answers must not hold
+  // the stream for the full probe timeout.
+  expect(Date.now() - started).toBeLessThan(2000);
+  releaseHead();
 });
 
 test('warming returns the initial range immediately and bounds pending downloads per isolate', async () => {

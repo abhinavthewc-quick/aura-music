@@ -6,7 +6,7 @@ export const AUDIO_VERSION_LABELS = {
 
 export type AudioVersion = keyof typeof AUDIO_VERSION_LABELS;
 export type ProcessedAudioVersion = Exclude<AudioVersion, 'original'>;
-export interface AudioVersionFile { path: string; duration?: number }
+export interface AudioVersionFile { path: string; duration?: number; revision?: string }
 export type AudioVersions = Partial<Record<ProcessedAudioVersion, AudioVersionFile>>;
 export interface AudioVersionsIndex { v: 1; tracks: Record<string, AudioVersions> }
 export const AUDIO_VERSION_PREFERENCE_KEY = 'auraAudioVersion_v1';
@@ -33,6 +33,11 @@ export function normalizeAudioVersions(value: unknown): AudioVersions {
     result[mode] = {path};
     if (typeof file.duration === 'number' && Number.isFinite(file.duration) && file.duration > 0) {
       result[mode].duration = file.duration;
+    }
+    // The registry publishes the revision of every ready rendition. Pinning it
+    // in the stream URL makes the bytes cacheable in the browser for a day.
+    if (typeof file.revision === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(file.revision)) {
+      result[mode].revision = file.revision;
     }
   }
   return result;

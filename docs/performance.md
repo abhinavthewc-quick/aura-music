@@ -318,6 +318,8 @@ where the subtle bugs live.
 | Browser + edge, static | unhashed logos/icons in `public/` | 1 week | a deploy |
 | Browser + edge, HTML | `index.html`, `admin.html`, `rooms.html` | revalidate every time | a deploy |
 | Edge, audio | `/api/audio` full 200s | 1 day, keyed by revision | a new rendition (new key) |
+| Browser, audio | `/api/audio…&v=<revision>` | 1 day, `immutable` | a new revision in the URL |
+| Edge, hot-copy marker | `/__aura_audio_hot/<content hash>` | 5 min hot / 90 s cold | time, or a new content hash |
 | Edge, versions index | `/api/versions` GET | 5 min + 60s stale-while-revalidate | time |
 | Never cached | admin mutations, auth, status | — | — |
 
@@ -635,3 +637,98 @@ Sans swapping in for the fallback on the sign-in copy.
   silently returns to a blocking link and the FCP budget goes with it.
 - Adding a component that the document markup uses before the app chunk runs
   means adding its sheet to `critical.css`, not `main.css`.
+
+## Eighth pass: playback starts before the bytes arrive
+
+The complaint was the one every streaming app gets: press play and wait. On the
+live URL a cold track spent **1.2–2.7 s** before the first byte of audio, and a
+warm one 0.2 s. The difference is not the file — it is everything the proxy does
+before it opens the origin.
+
+### Why the first listener paid
+
+A cold `/api/audio` request resolves three things in series:
+
+1. the current revision for the path (D1),
+2. whether an OCI hot copy exists (a signed `HEAD` to Mumbai, which used to be
+   allowed 2.5 s),
+3. then the archive read, which is a 302 to a CDN — two round trips before the
+   first audio byte on a cold connection.
+
+The edge cache can only be populated by a **complete 200**, and a media element
+always opens with `Range: bytes=0-`. So the first listener in a datacenter could
+never warm the cache for themselves: their request was a 206 by definition, and
+`cache.put` refuses those. Everyone after them got 0.2 s.
+
+### What changed
+
+**Server (`functions/api/audio.ts`)**
+
+- `?warm=meta|full` — a 204 that never streams to the caller. `meta` resolves
+  identity and the hot-copy question; `full` stores the whole track in the edge
+  cache from `waitUntil`. This is the only way a range-first client can warm the
+  cache for its own next request.
+- The hot-copy answer is remembered per datacenter (`caches.default`, keyed by
+  the content hash, 5 min hot / 90 s cold) instead of per isolate, so one probe
+  serves the whole colo.
+- The probe is raced against a **250 ms soft deadline** (900 ms hard cap). A hot
+  copy that answers fast still wins; one that does not can no longer hold the
+  first byte for the archive.
+- A pinned revision now answers `public, max-age=86400, immutable` on both the
+  edge-hit and the origin paths, so a replay is a local cache read.
+
+**Client**
+
+- `src/core/audio-prefetch.ts` sends the intent signals: `pointerdown`, keyboard
+  focus and a 120 ms desktop hover all ask for the track to be filled at the
+  edge, and while the page is idle the lead track — the one the main Play button
+  starts — is filled too. All of it respects Save-Data and 2G, is deduplicated
+  per path and window, and is fire-and-forget. Nothing is downloaded to the
+  listener's device: a warm is a 204.
+- Background work yields to the music. A rendition or next-track download only
+  starts when the current track has 20 s buffered ahead (or is fully buffered),
+  and a tap on a sound pre-empts a background warm and restarts it at high
+  priority, so the switch gets the whole link.
+- While a track plays, the **real** next track — resolved from the playback
+  context, not the next library row — is streamed into the browser cache. That
+  is what makes a skip instant on a slow link: the bytes are already local.
+- Learned revisions are kept in `localStorage` (bounded, coalesced writes), so
+  the next play of a track pins the exact bytes and is answered from disk.
+- Variant preparation is deferred to the first `playing` event, the preferred
+  rendition first, the other two only from spare capacity, and always at low
+  fetch priority. The original is never downloaded a second time just to build a
+  buffer — it is streamed by the transport and reported ready on its metadata.
+  A tap on a sound that is still warming aborts that download and restarts it at
+  high priority instead of waiting behind it.
+
+### Measured
+
+Three tracks never played before, live URL, cold edge:
+
+| | before | after |
+| --- | --- | --- |
+| opening range, cold edge | 1.59–1.95 s | 1.18–1.95 s (no worse; the probe no longer blocks) |
+| `warm=meta` | — | 86–120 ms |
+| `warm=full` | — | 0.68–0.99 s (server-side, `waitUntil`) |
+| opening range after a full warm | 1.59–1.95 s | **87–100 ms** |
+| replay with a pinned revision | full request | browser cache, no request |
+
+The user-visible number is the last one: any track the client has warmed by
+hover, focus, idle-lead warm or next-track preload opens in about a tenth of the
+previous time, and a repeat of the same track does not touch the network at all.
+
+### Keeping it
+
+```bash
+npx playwright test tests/e2e/audio-prefetch.spec.ts     # intent + next-track warm
+npx playwright test tests/unit/audio-pinning.spec.ts     # revision in the URL
+cd tooling && npx playwright test --config playwright.config.ts -g warm
+```
+
+- `?warm=` must stay a 204 with `private, no-store`; a 200 there would make the
+  browser keep a body nobody asked for.
+- The hot marker is keyed by the content hash, not the path: reusing the path
+  would pin "hot" across a regenerated rendition.
+- A warm request must never be issued while `document.hidden`, with Save-Data,
+  or on 2G. Those guards are what keep the optimisation from costing a listener
+  data they did not choose to spend.

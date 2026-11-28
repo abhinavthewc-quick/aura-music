@@ -165,6 +165,63 @@ export function writeEdgeCache(context: AudioContext, key: Request, response: Re
   }
 }
 
+/* ---- Per-datacenter metadata caches --------------------------------------
+ * The streaming path makes three decisions before the first audio byte can
+ * move: which revision is current (D1), whether the OCI hot copy exists (a
+ * signed HEAD to Mumbai) and where to read from. The D1 answer must stay live
+ * — a re-published rendition has to land on a new key immediately — but the
+ * hot-copy answer is keyed by the content hash, so it can be remembered.
+ *
+ * Keeping it in `caches.default` (not this isolate's memory) means the first
+ * listener in a colo pays the probe and everyone after them does not.
+ */
+const HOT_MARKER_TTL_SECONDS = 300;
+const COLD_MARKER_TTL_SECONDS = 90;
+/** A hot-copy probe slower than this is not worth blocking the first byte for:
+ *  the archive answers sooner. The probe keeps running and fills the marker. */
+const HOT_PROBE_SOFT_MS = 250;
+const HOT_PROBE_HARD_MS = 900;
+
+export function hotMarkerRequest(origin: string, objectPath: string): Request {
+  const key = new URL(origin);
+  key.pathname = `/__aura_audio_hot/${encodeURIComponent(objectPath)}`;
+  key.search = '';
+  return new Request(key.toString(), { method: 'GET' });
+}
+
+async function readHotMarker(request: Request): Promise<boolean | null> {
+  try {
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    const hit = await cache?.match(request);
+    if (!hit) return null;
+    const data = await hit.json().catch(() => null) as { hot?: unknown } | null;
+    await hit.body?.cancel().catch(() => {});
+    return typeof data?.hot === 'boolean' ? data.hot : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeHotMarker(context: AudioContext, request: Request, hot: boolean): void {
+  try {
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    if (!cache) return;
+    const body = JSON.stringify({ hot });
+    const response = new Response(body, {
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': `public, max-age=${hot ? HOT_MARKER_TTL_SECONDS : COLD_MARKER_TTL_SECONDS}`,
+      },
+    });
+    const task = cache.put(request, response).catch(() => { /* best effort */ });
+    if (typeof context.waitUntil === 'function') context.waitUntil(task);
+  } catch {
+    // A metadata cache write must never affect the stream.
+  }
+}
+
+const delay = (ms: number): Promise<null> => new Promise((resolve) => setTimeout(() => resolve(null), ms));
+
 function updateExistence(key: string, exists: boolean): void {
   existenceCache.delete(key);
   if (existenceCache.size >= MAX_EXISTENCE_ENTRIES) {
@@ -211,7 +268,9 @@ function streamResponse(response: Response, type: string, cache: string, head: b
       'Content-Range': response.headers.get('content-range') || '',
       'Accept-Ranges': 'bytes',
       // Catalogue metadata can replace a file at its path. Do not mark it immutable.
-      'Cache-Control': revision && requestedRevision === revision ? 'public, max-age=3600' : 'public, max-age=0, must-revalidate',
+      'Cache-Control': revision && requestedRevision === revision
+        ? `public, max-age=${AUDIO_EDGE_CACHE_TTL_SECONDS}, immutable`
+        : 'public, max-age=0, must-revalidate',
       'x-aura-cache': cache,
       'x-aura-revision': revision,
     }),
@@ -310,6 +369,48 @@ async function resolveAudioIdentity(context: AudioContext, bucket: string, path:
   }
 }
 
+/** Is there an OCI hot copy for this revision?
+ *
+ * The probe is worth at most a couple of hundred milliseconds: the archive can
+ * start streaming sooner than a slow Mumbai round trip finishes. A slow probe
+ * is raced, not awaited, and its answer still fills the marker for the next
+ * request in this datacenter.
+ */
+async function ociExists(
+  context: AudioContext, config: OciS3Config, objectPath: string, key: string, head: boolean,
+): Promise<boolean> {
+  const marker = hotMarkerRequest(new URL(context.request.url).origin, objectPath);
+  if (!head) {
+    const memory = existenceCache.get(key);
+    if (memory && memory.expiresAt > Date.now()) return memory.exists;
+    const remembered = await readHotMarker(marker);
+    if (remembered !== null) {
+      updateExistence(key, remembered);
+      return remembered;
+    }
+  }
+  const probe = (async () => {
+    const signed = await signOciS3Request('HEAD', objectPath, config);
+    const response = await fetch(signed.url, {
+      method: 'HEAD', headers: signed.headers, signal: AbortSignal.timeout(HOT_PROBE_HARD_MS),
+    });
+    return response.ok;
+  })().then((hot) => {
+    // An outage is not proof of a missing object: cache only confirmed states.
+    updateExistence(key, hot);
+    writeHotMarker(context, marker, hot);
+    return hot;
+  }).catch(() => {
+    console.warn('[audio] Hot-cache lookup unavailable; using archive.');
+    return false;
+  });
+  if (head) return probe;
+  const raced = await Promise.race([probe, delay(HOT_PROBE_SOFT_MS)]);
+  if (raced !== null) return raced;
+  if (typeof context.waitUntil === 'function') context.waitUntil(probe.catch(() => false));
+  return false;
+}
+
 async function statusResponse(context: AudioContext, config: OciS3Config | null, head: boolean): Promise<Response> {
   const expected = context.env.AUDIO_ADMIN_TOKEN?.trim() || '';
   const given = /^Bearer\s+(.+)$/i.exec(context.request.headers.get('authorization') || '')?.[1]?.trim() || '';
@@ -331,6 +432,80 @@ async function statusResponse(context: AudioContext, config: OciS3Config | null,
     });
   } catch {
     return errorResponse('Hot-cache status unavailable', 502, head, { Vary: 'Authorization' });
+  }
+}
+
+/**
+ * Pre-warm a track so the listener's own request does not start cold.
+ *
+ * `meta` resolves the hot-copy question and nothing else: a few hundred bytes,
+ * no media. `full` asks the edge to cache the whole track, keyed by revision.
+ * Both answer 204 immediately; the transfer, if any, continues in waitUntil and
+ * never competes with audio already playing.
+ *
+ * A range request can never populate the edge (cache.put rejects 206), and a
+ * media element always starts with one — which is why the first listener in a
+ * datacenter used to wait 1.8 s for a track everyone else got in 0.2 s.
+ */
+async function warmAudio(context: AudioContext, args: {
+  config: OciS3Config | null; identity: AudioCacheIdentity | null; edgeKey: Request | null;
+  objectPath: string; archiveUrl: string; revision: string; type: string;
+  key: string; mode: 'meta' | 'full';
+}): Promise<Response> {
+  const done = (marker: string): Response => new Response(null, {status: 204, headers: corsHeaders({
+    'x-aura-cache': marker, 'x-aura-revision': args.revision, 'Cache-Control': 'private, no-store',
+  })});
+  if (!args.edgeKey) return done('WARM-SKIP');
+  const present = await readEdgeCache(args.edgeKey, null);
+  if (present) {
+    // Released, never awaited: the body belongs to the cache, and waiting on a
+    // teed stream's cancel is exactly the kind of latency this request exists
+    // to avoid.
+    void present.body?.cancel().catch(() => {});
+    return done('HIT-EDGE');
+  }
+  const hot = args.config && args.identity
+    ? await ociExists(context, args.config, args.objectPath, args.key, false)
+    : false;
+  if (args.mode === 'meta') return done(hot ? 'WARM-OCI' : 'WARM-ARCHIVE');
+  try {
+    let upstream: Response | null = null;
+    if (hot && args.config) {
+      const signed = await signOciS3Request('GET', args.objectPath, args.config);
+      const response = await fetch(signed.url, {
+        method: 'GET', headers: signed.headers, signal: AbortSignal.timeout(5000),
+      });
+      if (response.status === 200) upstream = response;
+      else await response.body?.cancel().catch(() => {});
+    }
+    if (!upstream) {
+      upstream = await fetch(args.archiveUrl, {
+        headers: { 'Accept-Encoding': 'identity' }, signal: AbortSignal.timeout(10_000),
+      });
+    }
+    if (!upstream.ok || !upstream.body) {
+      await upstream.body?.cancel().catch(() => {});
+      return done('WARM-FAILED');
+    }
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    if (cache) {
+      // Store the stream as it arrives. The client already has its answer, so
+      // the listener waits for nothing.
+      const stored = new Response(upstream.body, {status: 200, headers: {
+        'Content-Type': args.type,
+        'Content-Length': upstream.headers.get('content-length') || '',
+        'Cache-Control': `public, max-age=${AUDIO_EDGE_CACHE_TTL_SECONDS}`,
+        'Accept-Ranges': 'bytes',
+      }});
+      const task = cache.put(args.edgeKey, stored).catch(() => { /* best effort */ });
+      if (typeof context.waitUntil === 'function') context.waitUntil(task);
+      else await task;
+    } else {
+      await upstream.body.cancel().catch(() => {});
+    }
+    return done(hot ? 'WARMED-OCI' : 'WARMED-ARCHIVE');
+  } catch {
+    return done('WARM-FAILED');
   }
 }
 
@@ -365,6 +540,15 @@ async function handleAudio(context: AudioContext, head: boolean): Promise<Respon
   // risk serving a stale rendition — exactly the bug the revision exists to
   // prevent. HEAD is skipped too: it would populate the cache with an empty body.
   const edgeKey = identity && revision && !head ? edgeCacheKey(url, bucket, path, revision) : null;
+
+  // A warm must be answered before the cache is read. Answering it after would
+  // hand the caller the 6 MB it asked to be spared: the whole point of the
+  // request is that the bytes land in the edge, not in the listener's browser.
+  const warm = url.searchParams.get('warm');
+  if (!head && (warm === 'meta' || warm === 'full')) {
+    return warmAudio(context, {config, identity, edgeKey, objectPath, archiveUrl, type, revision, key, mode: warm});
+  }
+
   if (edgeKey) {
     const hit = await readEdgeCache(edgeKey, range);
     if (hit) {
@@ -374,27 +558,14 @@ async function handleAudio(context: AudioContext, head: boolean): Promise<Respon
       headers.set('x-aura-cache', 'HIT-EDGE');
       headers.set('x-aura-revision', revision);
       headers.set('Cache-Control', revision && requestedRevision === revision
-        ? `public, max-age=${AUDIO_EDGE_CACHE_TTL_SECONDS}`
+        ? `public, max-age=${AUDIO_EDGE_CACHE_TTL_SECONDS}, immutable`
         : 'public, max-age=0, must-revalidate');
       return new Response(hit.body, { status: hit.status, headers: corsHeaders(Object.fromEntries(headers)) });
     }
   }
 
   if (config && identity) {
-    let exists = existenceCache.get(key)?.exists || false;
-    const cached = existenceCache.get(key);
-    if (head || !cached || cached.expiresAt <= Date.now()) {
-      try {
-        const signed = await signOciS3Request('HEAD', objectPath, config);
-        const response = await fetch(signed.url, { method: 'HEAD', headers: signed.headers, signal: AbortSignal.timeout(2500) });
-        exists = response.ok;
-        // An outage is not proof of a missing object; cache only confirmed states.
-        if (response.ok || response.status === 404) updateExistence(key, exists);
-      } catch {
-        exists = false;
-        console.warn('[audio] Hot-cache lookup unavailable; using archive.');
-      }
-    }
+    const exists = await ociExists(context, config, objectPath, key, head);
     if (exists) {
       try {
         const signed = await signOciS3Request(head ? 'HEAD' : 'GET', objectPath, config, range ? { range } : {});

@@ -6,11 +6,12 @@ import { currentRadioStation, escapeHtml, radioAudio, resumeRadioAfterForeground
 import { auraSettings } from './settings';
 import { roomModeActive } from '../rooms/roomFlag';
 import { $, persistLikedHistory, savedLikeMap, state } from '../core/state';
-import { createPlaybackContext } from '../core/playback-context';
-import { stableTrackRef, trackAvailable } from '../core/track-identity';
+import { createPlaybackContext, upcomingContextIds } from '../core/playback-context';
+import { resolveTrackId, stableTrackRef, trackAvailable } from '../core/track-identity';
 import { getAudioStreamUrl, hfFileUrl } from '../core/catalog';
 import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
 import { ParallelAudioDeck, type VersionSources } from '../core/parallel-audio-deck';
+import { canHover, preloadTrack, warmAllowed, warmSong } from '../core/audio-prefetch';
 import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop } from './lyrics';
 /* ===== 2955-2994 ===== */
     export const dynamicColorCache = {};
@@ -541,14 +542,14 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       state.activeAudioVersion = version;
       audioVersionMessage = message;
       refreshAudioVersionControls();
-    });
+    }, warmAllowed);
     function prepareAudioVersions(song: any): void {
       if (!song?.isHf || song.isLocal || song.isYouTube || roomModeActive()) return;
       const files = normalizeAudioVersions(song.audioVersions);
       if (!Object.keys(files).length) return;
       const sources: VersionSources = {original: [song.url, song.hfUrl].filter(Boolean)};
       for (const [version, file] of Object.entries(files)) {
-        sources[version] = [getAudioStreamUrl(file.path), hfFileUrl(file.path)];
+        sources[version] = [getAudioStreamUrl(file.path, file.revision), hfFileUrl(file.path)];
       }
       parallelDeck.load(sources, resolveAudioVersion(song, state.preferredAudioVersion));
     }
@@ -603,7 +604,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       const file = version === 'original' ? null : normalizeAudioVersions(song.audioVersions)[version];
       const sources: Array<{url: string; version: AudioVersion}> = [];
       if (file) sources.push(
-        {url: getAudioStreamUrl(file.path), version}, {url: hfFileUrl(file.path), version},
+        {url: getAudioStreamUrl(file.path, file.revision), version}, {url: hfFileUrl(file.path), version},
       );
       if (song.url && !song.missing) sources.push({url: song.url, version: 'original'});
       if (song.hfUrl && !song.missing && song.hfUrl !== song.url) sources.push({url: song.hfUrl, version: 'original'});
@@ -879,12 +880,94 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
         // updateLyricsProgress moved to lyrics sync loop to avoid duplicate work
       });
     });
+    /* ---- Intent warming ----
+       The click that starts a song is the last moment we can still be early.
+       Pointer-down and keyboard focus resolve the stream (identity + hot copy)
+       at the edge; a desktop hover that lasts also asks for the bytes to be
+       cached there. Nothing here blocks or awaits: it only removes the cold
+       start from the request the transport is about to make. */
+    // The next track is only pulled down the wire while the current one has
+    // room to spare; on a slow link the skip can wait, the music cannot.
+    const spareCapacity = () => {
+      const audio = state.audio;
+      if (audio.readyState < 3) return false;
+      const ranges = audio.buffered;
+      if (!ranges.length) return false;
+      return audio.readyState === 4 || ranges.end(ranges.length - 1) - audio.currentTime >= 20;
+    };
+    const preloadNextTrack = () => {
+      if (!spareCapacity()) return;
+      const context = state.playbackContext;
+      const [nextId] = context ? upcomingContextIds(context, state.repeatMode, 1) : [];
+      const next = (nextId ? resolveTrackId(nextId, state.songs) : null) || state.songs[state.currentIndex + 1];
+      if (next) preloadTrack(next);
+    };
+    let hoverWarm: number | undefined;
+    const warmById = (id: string | number | null | undefined, mode: 'meta' | 'full') => {
+      const song = id === null || id === undefined ? null : state.songs.find(track => String(track.id) === String(id));
+      if (song) warmSong(song, mode);
+    };
+    const clearHoverWarm = () => { if (hoverWarm !== undefined) { window.clearTimeout(hoverWarm); hoverWarm = undefined; } };
+    document.addEventListener('pointerdown', (event) => {
+      const target = event.target as HTMLElement | null;
+      const play = target?.closest?.('[data-play-song-id]') as HTMLElement | null;
+      if (play) warmById(play.dataset.playSongId, 'full');
+    }, {capture: true, passive: true});
+    document.addEventListener('pointerover', (event) => {
+      if (!canHover()) return;
+      const target = event.target as HTMLElement | null;
+      const play = target?.closest?.('[data-play-song-id]') as HTMLElement | null;
+      if (!play || play.contains(event.relatedTarget as Node)) return;
+      clearHoverWarm();
+      hoverWarm = window.setTimeout(() => warmById(play.dataset.playSongId, 'full'), 120);
+    }, {capture: true, passive: true});
+    document.addEventListener('pointerout', () => clearHoverWarm(), {capture: true, passive: true});
+    document.addEventListener('focusin', (event) => {
+      const target = event.target as HTMLElement | null;
+      const play = target?.closest?.('[data-play-song-id]') as HTMLElement | null;
+      if (play) warmById(play.dataset.playSongId, 'meta');
+    }, true);
+
+    /* ---- Lead warm ----
+       The first tap is the one no hover can cover. Once the library is on
+       screen and the browser is idle, warm the track the main Play button
+       will start: fill the edge (or the local cache when the revision is
+       already known) so that tap is a hit instead of a cold fetch. */
+    let leadWarmed = '';
+    let leadWarmPending = false;
+    const warmLead = () => {
+      leadWarmPending = false;
+      const lead = state.songs[0];
+      if (!lead || lead.missing || document.hidden) return;
+      const key = String(lead.id || lead.hfPath);
+      if (!key || key === leadWarmed) return;
+      leadWarmed = key;
+      // Server-side only: the bytes land in the edge cache, not on the
+      // listener's meter, so an idle page costs them nothing.
+      warmSong(lead, 'full');
+    };
+    const scheduleLeadWarm = () => {
+      if (leadWarmPending) return;
+      leadWarmPending = true;
+      if (typeof (window as any).requestIdleCallback === 'function') (window as any).requestIdleCallback(warmLead, {timeout: 3000});
+      else window.setTimeout(warmLead, 1200);
+    };
+    window.addEventListener('aura:library-changed', () => { if (!leadWarmed) scheduleLeadWarm(); });
+    scheduleLeadWarm();
+
     state.audio.addEventListener('playing',()=>{
       if (auraYTVideoId || currentRadioStation) return;
       state.isPlaying=true;
       recordPlaybackStart();
       updatePlayState();
       updateMainMediaSession();
+      const song = state.activeTrack;
+      if (song) {
+        // Background work only: the deck prepares the renditions from spare
+        // capacity, and the real next track is streamed into the browser cache
+        // so a skip is instant.
+        preloadNextTrack();
+      }
     });
     state.audio.addEventListener('pause',()=>{
       if (auraYTVideoId) return;

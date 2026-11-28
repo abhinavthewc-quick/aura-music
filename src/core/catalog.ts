@@ -74,11 +74,64 @@ export function normalizeHfArtworkUrl(value: unknown): string {
 
 /**
  * Edge proxy URL with OCI Hyderabad hot-caching and byte-range streaming.
+ *
+ * When the rendition's revision is known the URL pins it. That turns the
+ * response into an immutable, browser-cacheable object (`max-age=86400`), so a
+ * replay — or a variant switch back to a sound already heard — is served from
+ * the local HTTP cache with no network at all. Without a revision the server
+ * revalidates, which is the safe fallback for a freshly re-published file.
  */
-export function getAudioStreamUrl(path: string): string {
+export function getAudioStreamUrl(path: string, revision?: string): string {
+  const rev = revision || audioRevision(path);
   // Bust responses cached by the pre-revision proxy. The server revalidates
   // unversioned requests against D1 before choosing an OCI content key.
-  return '/api/audio?path=' + encodeURIComponent(path) + '&cache=2';
+  return '/api/audio?path=' + encodeURIComponent(path) + '&cache=2' + (rev ? '&v=' + encodeURIComponent(rev) : '');
+}
+
+/* Revisions learned from a stream or warm response, keyed by bucket path. They
+   are what make a second listen instant: the next URL can pin the exact bytes.
+   Bounded and persisted so it survives a reload without growing forever. */
+const REVISION_KEY = 'auraAudioRevisions_v1';
+const MAX_REVISIONS = 600;
+let revisionCache: Map<string, string> | null = null;
+let revisionWrite: ReturnType<typeof setTimeout> | undefined;
+
+function revisions(): Map<string, string> {
+  if (revisionCache) return revisionCache;
+  revisionCache = new Map();
+  try {
+    const raw = JSON.parse(localStorage.getItem(REVISION_KEY) || '{}');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [path, revision] of Object.entries(raw)) {
+        if (typeof revision === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(revision) && revisionCache.size < MAX_REVISIONS) {
+          revisionCache.set(path, revision);
+        }
+      }
+    }
+  } catch { /* private mode or corrupt cache: revisions are an optimisation */ }
+  return revisionCache;
+}
+
+export function audioRevision(path: string): string {
+  return revisions().get(path) || '';
+}
+
+export function rememberAudioRevision(path: string, revision: string | null): void {
+  if (!path || !revision || !/^[A-Za-z0-9_-]{1,160}$/.test(revision)) return;
+  const map = revisions();
+  if (map.get(path) === revision) return;
+  map.set(path, revision);
+  while (map.size > MAX_REVISIONS) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+  // One idle write per burst: a track change can learn several revisions.
+  if (revisionWrite !== undefined) return;
+  revisionWrite = setTimeout(() => {
+    revisionWrite = undefined;
+    try { localStorage.setItem(REVISION_KEY, JSON.stringify(Object.fromEntries(map))); } catch { /* quota */ }
+  }, 2000);
 }
 
 /* YouTube's auto-generated channels publish as "<Artist> - Topic" — strip the

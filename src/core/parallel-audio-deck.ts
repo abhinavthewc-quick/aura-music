@@ -33,6 +33,12 @@ export class ParallelAudioDeck {
   private enabled = false;
   private sources: VersionSources = {};
   private observedContext: AudioContext | null = null;
+  private deferred: AudioVersion | null = null;
+  private kicked = false;
+  /** Low-priority warm-ups that a real tap is allowed to pre-empt. */
+  private warming = new Map<AudioVersion, AbortController>();
+  /** Versions with a download actually in flight (as opposed to merely idle). */
+  private preparing = new Set<AudioVersion>();
   private contextChanged = () => {
     if (!this.enabled) return;
     if (this.output.context.state !== 'running') this.stopVoices();
@@ -45,8 +51,25 @@ export class ParallelAudioDeck {
     private transport: HTMLAudioElement,
     private getOutput: () => Output,
     private changed: (version: AudioVersion, message: string) => void,
+    /** Whether this link can spare bytes for renditions nobody asked for. */
+    private canBackgroundWarm: () => boolean = () => false,
   ) {
-    transport.addEventListener('playing', () => { if (this.enabled) void this.activate(); });
+    transport.addEventListener('playing', () => {
+      if (!this.enabled) return;
+      this.kick();
+      void this.activate();
+    });
+    /* The original is streamed by the transport itself, so its rendition is
+       ready the moment the element can play — no buffer, no second download.
+       Reporting it honestly keeps the sound picker from showing "loading" for
+       the track the listener is already hearing. */
+    const originalReady = () => {
+      if (!this.enabled || this.states.original === 'ready') return;
+      this.states.original = 'ready';
+      this.notify();
+    };
+    transport.addEventListener('loadedmetadata', originalReady);
+    transport.addEventListener('canplay', originalReady);
     for (const event of ['pause', 'waiting', 'seeking', 'ended']) {
       transport.addEventListener(event, () => { this.activation++; this.stopVoices(); });
     }
@@ -84,37 +107,144 @@ export class ParallelAudioDeck {
       return;
     }
     for (const version of Object.keys(sources) as AudioVersion[]) this.states[version] = 'loading';
-    // All three preparations start together. Each has independent retries.
-    for (const [version, urls] of Object.entries(sources) as [AudioVersion, string[]][]) {
-      void this.prepare(version, urls, generation);
-    }
+    if (this.transport.readyState >= 1) this.states.original = 'ready';
+    // Only the version the listener asked for is prepared, and only once the
+    // first note is actually playing.
+    //
+    // This used to start all three at once. On a real library that meant every
+    // play pulled the original, bass and bass-reverb in full — roughly 3x the
+    // bytes of the track, competing with the stream the <audio> element was
+    // already fetching for the first note. The other renditions are prepared
+    // lazily by select() the moment the listener actually asks for one, which
+    // is the only time their bytes are worth spending.
+    //
+    // The original is never prepared here: the native element streams it, and
+    // downloading it a second time to build a Web Audio buffer would double the
+    // cost of the one version that must start instantly. Its loudness reference
+    // is fetched only when a rendition actually needs it (see prepare()).
+    this.deferred = preferred !== 'original' && sources[preferred] ? preferred : null;
+    this.kicked = false;
+    if (this.transport.readyState >= 3 && !this.transport.paused) this.kick();
     this.notify();
+  }
+
+  /** Release the deferred rendition. Called when the transport starts playing
+   *  so a background download can never delay the first note. */
+  kick(): void {
+    if (!this.enabled || this.kicked) return;
+    this.kicked = true;
+    const version = this.deferred;
+    this.deferred = null;
+    if (version && this.sources[version] && this.states[version] !== 'ready') {
+      void this.prepare(version, this.sources[version], this.generation, 'low');
+    }
+    // The remaining sounds follow once the opening seconds are safely buffered,
+    // and only when the link can spare the bytes.
+    const generation = this.generation;
+    setTimeout(() => {
+      if (generation !== this.generation || !this.canBackgroundWarm()) return;
+      this.warmRemaining();
+    }, 1500);
+  }
+
+  /** Prepare the sounds this listener did not ask for, after the first note.
+   *
+   * Only worth doing when the transport already has the whole track buffered
+   * or the link is clearly fast: those bytes are spare, and they make the next
+   * tap on a sound instant. Callers gate this; a slow link keeps them lazy so
+   * a background download can never starve the music that is playing. */
+  warmRemaining(): void {
+    if (!this.enabled) return;
+    const pending = (Object.keys(this.sources) as AudioVersion[])
+      .filter(version => version !== 'original' && version !== this.deferred
+        && this.states[version] === 'loading' && this.sources[version]);
+    if (!pending.length) return;
+    const generation = this.generation;
+    void (async () => {
+      for (const version of pending) {
+        // Re-checked every lap: the buffer can drain while these run, and the
+        // bytes that matter are the ones feeding the track already playing.
+        if (generation !== this.generation || !this.spareCapacity()) return;
+        const cancel = new AbortController();
+        this.warming.set(version, cancel);
+        await this.prepare(version, this.sources[version] as string[], generation, 'low', cancel.signal);
+        if (this.warming.get(version) === cancel) this.warming.delete(version);
+      }
+    })();
+  }
+
+  /** Whether the current track is buffered far enough ahead that a rendition
+   *  download can only use bandwidth the music is not about to need. */
+  private spareCapacity(): boolean {
+    const audio = this.transport;
+    if (audio.readyState < 3) return false;
+    const ranges = audio.buffered;
+    if (!ranges.length) return false;
+    const ahead = ranges.end(ranges.length - 1) - audio.currentTime;
+    return audio.readyState === 4 || ahead >= 20;
   }
 
   select(version: AudioVersion): void {
     if (!this.enabled) return;
     this.requested = version;
     this.activation++;
-    if (this.states[version] === 'failed' && this.sources[version]) {
-      this.states[version] = 'loading';
-      void this.prepare(version, this.sources[version], this.generation);
+    // Prepare on first request. Previously only a 'failed' state re-triggered a
+    // download, so a version that had never been prepared (because load() no
+    // longer prefetches them all) would never load at all.
+    if (this.sources[version] && this.states[version] !== 'ready') {
+      // A tap outranks a background warm-up: drop that download and restart it
+      // at high priority so the switch gets the whole link.
+      const lingering = this.warming.get(version);
+      if (lingering) {
+        this.warming.delete(version);
+        this.preparing.delete(version);
+        lingering.abort();
+      }
+      // 'loading' on its own means nothing is in flight: load() marks every
+      // rendition that way and the warm-up may have been skipped for want of
+      // spare bandwidth. A tap must always be able to start the download.
+      if (lingering || !this.preparing.has(version)) {
+        this.states[version] = 'loading';
+        void this.prepare(version, this.sources[version], this.generation, 'high');
+      }
     }
     this.notify();
     void this.activate();
   }
 
-  private async prepare(version: AudioVersion, urls: string[], generation: number): Promise<void> {
+  private async prepare(version: AudioVersion, urls: string[], generation: number, priority: 'high' | 'low' = 'low', preempt?: AbortSignal): Promise<void> {
+    this.preparing.add(version);
+    try {
+      await this.prepareSources(version, urls, generation, priority, preempt);
+    } finally {
+      if (generation === this.generation) this.preparing.delete(version);
+    }
+  }
+
+  private async prepareSources(version: AudioVersion, urls: string[], generation: number, priority: 'high' | 'low', preempt?: AbortSignal): Promise<void> {
     const signal = this.abort.signal;
     const context = this.output.context;
+    // A rendition is level-matched against the song's original, so preparing one
+    // needs the original's measured loudness. That reference is fetched lazily
+    // here rather than on load(): a listener who never switches versions never
+    // pays for it, and one who does pays exactly once, at the moment they ask.
+    if (version !== 'original' && !this.reference && this.sources.original) {
+      void this.prepare('original', this.sources.original, generation, priority);
+    }
     for (const url of [...new Set(urls)]) {
       if (generation !== this.generation) return;
       // A hung source must not keep its direct-HF fallback pending forever.
       const attempt = new AbortController();
+      let timedOut = false;
       const cancel = () => attempt.abort();
       signal.addEventListener('abort', cancel, {once: true});
-      const timer = setTimeout(cancel, 30_000);
+      if (preempt) {
+        if (preempt.aborted) return;
+        preempt.addEventListener('abort', cancel, {once: true});
+      }
+      const timer = setTimeout(() => { timedOut = true; cancel(); }, 30_000);
       try {
-        const response = await fetch(url, {signal: attempt.signal});
+        const response = await fetch(url, {signal: attempt.signal, priority} as RequestInit);
         if (!response.ok) throw new Error('Audio unavailable');
         const bytes = await response.arrayBuffer();
         if (generation !== this.generation) return;
@@ -128,10 +258,12 @@ export class ParallelAudioDeck {
         void this.activate();
         return;
       } catch {
-        if (generation !== this.generation || signal.aborted) return;
+        // A newer request owns this version now; it will report the outcome.
+        if (generation !== this.generation || signal.aborted || (attempt.signal.aborted && !timedOut)) return;
       } finally {
         clearTimeout(timer);
         signal.removeEventListener('abort', cancel);
+        preempt?.removeEventListener('abort', cancel);
       }
     }
     if (generation !== this.generation) return;
@@ -287,6 +419,11 @@ export class ParallelAudioDeck {
     this.gains.clear();
     this.reference = null;
     this.sources = {};
+    this.deferred = null;
+    this.kicked = false;
+    for (const controller of this.warming.values()) controller.abort();
+    this.warming.clear();
+    this.preparing.clear();
     this.master?.disconnect();
     this.master = null;
     if (this.ownsMute) this.transport.muted = this.previousMute;
