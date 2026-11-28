@@ -21,6 +21,7 @@ export class ParallelAudioDeck {
   private loudnessWorker: Worker | null = null;
   private workerRequests = new Map<number, {resolve: (value: any) => void; reject: (error: Error) => void}>();
   private workerId = 0;
+  private prepTimers = new Map<AudioVersion, number>();
   private voices = new Map<AudioVersion, Voice>();
   private abort: AbortController | null = null;
   private generation = 0;
@@ -154,6 +155,20 @@ export class ParallelAudioDeck {
     }
   }
 
+  private clearPrepTimers(): void {
+    for (const timer of this.prepTimers.values()) clearTimeout(timer);
+    this.prepTimers.clear();
+  }
+
+  private startPreparation(version: AudioVersion, urls: string[], generation: number): void {
+    const pending = this.prepTimers.get(version);
+    if (pending !== undefined) {
+      clearTimeout(pending);
+      this.prepTimers.delete(version);
+    }
+    void this.prepare(version, urls, generation);
+  }
+
   load(sources: VersionSources, preferred: AudioVersion): void {
     this.dispose();
     this.enabled = true;
@@ -178,14 +193,26 @@ export class ParallelAudioDeck {
       this.changed('original', 'Sound switching is unavailable in this browser. Using Original.');
       return;
     }
+    this.clearPrepTimers();
     for (const version of Object.keys(sources) as AudioVersion[]) this.states[version] = 'loading';
-    // Every version still prepares, but the remembered choice downloads first
-    // so a processed variant becomes switchable as early as possible.
+    // The remembered choice owns the connection first: the native element is
+    // already range-streaming it. The Original reference and the other lanes
+    // follow shortly after, so their full-file fetches cannot delay first audio.
     const order = [preferred, ...(Object.keys(sources) as AudioVersion[])]
       .filter((version, index, list) => list.indexOf(version) === index && sources[version]);
-    for (const version of order) {
-      void this.prepare(version, sources[version]!, generation);
-    }
+    order.forEach((version, index) => {
+      const urls = sources[version]!;
+      if (index === 0) {
+        this.startPreparation(version, urls, generation);
+        return;
+      }
+      const delay = version === 'original' ? 1200 : 2200;
+      const timer = window.setTimeout(() => {
+        this.prepTimers.delete(version);
+        if (generation === this.generation) this.startPreparation(version, urls, generation);
+      }, delay);
+      this.prepTimers.set(version, timer);
+    });
     this.notify();
   }
 
@@ -193,6 +220,10 @@ export class ParallelAudioDeck {
     if (!this.enabled) return;
     this.requested = version;
     this.activation++;
+    // A version chosen by the listener jumps ahead of any staged preparation.
+    if (this.prepTimers.has(version) && this.sources[version]) {
+      this.startPreparation(version, this.sources[version], this.generation);
+    }
     if (this.states[version] === 'failed' && this.sources[version]) {
       this.states[version] = 'loading';
       void this.prepare(version, this.sources[version], this.generation);
@@ -382,6 +413,7 @@ export class ParallelAudioDeck {
     this.generation++;
     this.activation++;
     this.enabled = false;
+    this.clearPrepTimers();
     for (const pending of this.workerRequests.values()) pending.reject(new Error('Track changed'));
     this.workerRequests.clear();
     this.abort?.abort();

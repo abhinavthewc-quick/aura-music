@@ -641,7 +641,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       const file = version === 'original' ? null : normalizeAudioVersions(song.audioVersions)[version];
       const sources: Array<{url: string; version: AudioVersion}> = [];
       if (file) sources.push(
-        {url: getAudioStreamUrl(file.path), version}, {url: hfFileUrl(file.path), version},
+        {url: getAudioStreamUrl(file.path, file.revision), version}, {url: hfFileUrl(file.path), version},
       );
       if (song.url && !song.missing) sources.push({url: song.url, version: 'original'});
       if (song.hfUrl && !song.missing && song.hfUrl !== song.url) sources.push({url: song.hfUrl, version: 'original'});
@@ -771,7 +771,11 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       /* Boot also skips the <audio> source: Chrome's load() starts a range
          request even with preload="none", so assigning it for artwork alone
          pulled audio the listener never asked for. First play assigns it. */
-      if (loadSource) loadAudioVersionSource(song, 'original');
+      /* Stream the remembered sound from the first byte. The native element
+         already uses HTTP Range requests, so a processed variant starts as
+         quickly as Original instead of fading in after a full-file decode. */
+      const initialVersion = resolveAudioVersion(song, state.preferredAudioVersion);
+      if (loadSource) loadAudioVersionSource(song, initialVersion);
       else { state.activeAudioVersion = 'original'; audioVersionMessage = ''; refreshAudioVersionControls(); }
       /* Boot primes the player bar with art and metadata only. On a real play
          the decks are scheduled after audio starts, so their full-file fetches

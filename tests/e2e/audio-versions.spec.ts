@@ -179,6 +179,8 @@ test('first audio starts before variant downloads, and the remembered variant is
   });
   await openPlaylist(page);
   await page.locator('[data-play-playlist]').click();
+  await expect.poll(() => page.evaluate(() => decodeURIComponent((globalThis as any).state.audio.currentSrc)))
+    .toContain('versions/bass/3.mp3');
   await prepared(page);
 
   const trace = await page.evaluate(() => (window as any).__streamTrace as Array<{type: string; url?: string; at: number}>);
