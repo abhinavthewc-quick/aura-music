@@ -569,15 +569,19 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       audioVersionMessage = message;
       refreshAudioVersionControls();
     });
-    function prepareAudioVersions(song: any): void {
+    function prepareAudioVersions(song: any, preferred: AudioVersion = state.preferredAudioVersion): void {
       if (!song?.isHf || song.isLocal || song.isYouTube || roomModeActive()) return;
-      const files = normalizeAudioVersions(song.audioVersions);
-      if (!Object.keys(files).length) return;
-      const sources: VersionSources = {original: [song.url, song.hfUrl].filter(Boolean)};
-      for (const [version, file] of Object.entries(files)) {
+      const version = resolveAudioVersion(song, preferred);
+      const sources: VersionSources = {};
+      if (version === 'original') {
+        sources.original = [song.url, song.hfUrl].filter(Boolean);
+      } else {
+        const file = normalizeAudioVersions(song.audioVersions)[version];
         sources[version] = [getAudioStreamUrl(file.path, file.revision), hfFileUrl(file.path)];
       }
-      parallelDeck.load(sources, resolveAudioVersion(song, state.preferredAudioVersion));
+      // Only the selected lane is fetched and decoded. Switching later fetches
+      // that lane on demand instead of preloading tracks the listener never uses.
+      parallelDeck.load(sources, version);
     }
     window.addEventListener('aura:room-mode-changed', () => {
       if (roomModeActive()) { cancelVariantPreparation(); parallelDeck.dispose(); state.activeAudioVersion = 'original'; }
@@ -701,7 +705,8 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       if (value !== 'original' && resolveAudioVersion(song, value) !== value) { refreshAudioVersionControls(); return false; }
       state.preferredAudioVersion = value;
       try { localStorage.setItem(AUDIO_VERSION_PREFERENCE_KEY, value); } catch { /* selection still works for this tab */ }
-      parallelDeck.select(value);
+      if (!parallelDeck.hasVersion(value)) prepareAudioVersions(song, value);
+      else parallelDeck.select(value);
       return true;
     }
 

@@ -2,9 +2,18 @@ import type { AudioVersion } from './audio-versions';
 import { matchLevelToReference, measureLoudness, toAudioBuffer, type LoudnessStats } from './loudness';
 
 export type VersionSources = Partial<Record<AudioVersion, string[]>>;
-export type VersionLoadState = 'loading' | 'ready' | 'failed';
+export type VersionLoadState = 'loading' | 'ready' | 'failed' | 'unavailable';
 export const VERSION_FADE_SECONDS = .12;
-interface Voice { source: AudioBufferSourceNode; gain: GainNode }
+/* Processed renditions ship roughly 9 dB below their Original. Without the
+ * Original buffer there is no per-track reference to measure, so apply a fixed
+ * compensated gain through Web Audio and let the compressor catch peaks. */
+const VARIANT_GAIN_DB = 9;
+interface Voice {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  level: GainNode;
+  limiter?: DynamicsCompressorNode;
+}
 interface Output { context: AudioContext; destination: AudioNode }
 
 /** The native element remains the transport/Media Session clock. Prepared
@@ -44,6 +53,7 @@ export class ParallelAudioDeck {
   };
 
   get loaded(): boolean { return this.enabled; }
+  hasVersion(version: AudioVersion): boolean { return this.buffers.has(version); }
 
   constructor(
     private transport: HTMLAudioElement,
@@ -194,7 +204,9 @@ export class ParallelAudioDeck {
       return;
     }
     this.clearPrepTimers();
-    for (const version of Object.keys(sources) as AudioVersion[]) this.states[version] = 'loading';
+    for (const version of ['original', 'bass', 'bass-reverb'] as AudioVersion[]) {
+      this.states[version] = sources[version] ? 'loading' : 'unavailable';
+    }
     // The remembered choice owns the connection first: the native element is
     // already range-streaming it. The Original reference and the other lanes
     // follow shortly after, so their full-file fetches cannot delay first audio.
@@ -300,6 +312,14 @@ export class ParallelAudioDeck {
       return;
     }
     if (!this.reference) {
+      // Only the selected lane is in this load. Publish it with a safe fixed
+      // gain instead of waiting for an Original download that will never come.
+      if (!this.sources.original) {
+        this.gains.set(version, VARIANT_GAIN_DB);
+        this.buffers.set(version, buffer);
+        this.states[version] = 'ready';
+        return;
+      }
       this.sourceBuffers.set(version, buffer);
       return;
     }
@@ -383,19 +403,29 @@ export class ParallelAudioDeck {
     const when = Math.max(context.currentTime, this.startTime);
     const offset = this.startOffset + (when - this.startTime) * this.transport.playbackRate;
     if (!buffer || offset >= buffer.duration) return;
-    const source = context.createBufferSource(), gain = context.createGain();
+    const source = context.createBufferSource(), gain = context.createGain(), level = context.createGain();
     source.buffer = buffer;
     source.playbackRate.value = this.transport.playbackRate;
+    level.gain.value = Math.pow(10, (this.gains.get(version) || 0) / 20);
     gain.gain.value = 0;
-    source.connect(gain).connect(this.master);
+    let limiter: DynamicsCompressorNode | undefined;
+    if (level.gain.value > 1.01) {
+      limiter = context.createDynamicsCompressor();
+      limiter.threshold.value = -3; limiter.knee.value = 0; limiter.ratio.value = 20;
+      limiter.attack.value = .003; limiter.release.value = .1;
+      source.connect(level).connect(limiter).connect(gain);
+    } else {
+      source.connect(level).connect(gain);
+    }
+    gain.connect(this.master);
     source.start(when, Math.max(0, offset));
-    this.voices.set(version, {source, gain});
+    this.voices.set(version, {source, gain, level, limiter});
   }
 
   private stopVoices(): void {
-    for (const {source, gain} of this.voices.values()) {
+    for (const {source, gain, level, limiter} of this.voices.values()) {
       try { source.stop(); } catch { /* already ended */ }
-      source.disconnect(); gain.disconnect();
+      source.disconnect(); level.disconnect(); limiter?.disconnect(); gain.disconnect();
     }
     this.voices.clear();
     this.running = false;

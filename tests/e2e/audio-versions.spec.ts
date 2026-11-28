@@ -145,13 +145,16 @@ for (const width of [320, 390, 900, 1440]) {
   });
 }
 
-async function prepared(page: Page) {
-  for (const version of ['original', 'bass', 'bass-reverb']) {
-    await expect(page.locator(`#miniAudioVersion [data-audio-version="${version}"]`)).toHaveAttribute('data-load-state', 'ready');
-  }
+async function prepared(page: Page, version = 'original') {
+  await expect.poll(() => page.evaluate((name) => {
+    const button = document.querySelector(`#miniAudioVersion [data-audio-version="${name}"]`);
+    return button?.getAttribute('data-load-state');
+  }, version)).toBe('ready');
+  // The deck mutes the native element only once the selected buffer is live.
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.audio.muted)).toBe(true);
 }
 
-test('first audio starts before variant downloads, and the remembered variant is prepared first', async ({page}) => {
+test('the selected variant streams first and other versions are never preloaded', async ({page}) => {
   await page.addInitScript(() => {
     (window as any).__streamTrace = [];
     const trace = (window as any).__streamTrace as Array<{type: string; url?: string; at: number}>;
@@ -181,7 +184,7 @@ test('first audio starts before variant downloads, and the remembered variant is
   await page.locator('[data-play-playlist]').click();
   await expect.poll(() => page.evaluate(() => decodeURIComponent((globalThis as any).state.audio.currentSrc)))
     .toContain('versions/bass/3.mp3');
-  await prepared(page);
+  await prepared(page, 'bass');
 
   const trace = await page.evaluate(() => (window as any).__streamTrace as Array<{type: string; url?: string; at: number}>);
   const ready = trace.find((entry) => entry.type === 'ready');
@@ -189,11 +192,9 @@ test('first audio starts before variant downloads, and the remembered variant is
   expect(ready).toBeTruthy();
   expect(fetches.length).toBeGreaterThan(0);
   expect(Math.min(...fetches.map((entry) => entry.at))).toBeGreaterThanOrEqual(ready!.at);
-  const bass = fetches.find((entry) => decodeURIComponent(entry.url || '').includes('/bass/3.mp3'));
-  const reverb = fetches.find((entry) => decodeURIComponent(entry.url || '').includes('/bass-reverb/3.mp3'));
-  expect(bass).toBeTruthy();
-  expect(reverb).toBeTruthy();
-  expect(bass!.at).toBeLessThan(reverb!.at);
+  expect(fetches.some((entry) => decodeURIComponent(entry.url || '').includes('/bass/3.mp3'))).toBe(true);
+  expect(fetches.some((entry) => decodeURIComponent(entry.url || '').includes('/bass-reverb/3.mp3'))).toBe(false);
+  expect(fetches.every((entry) => decodeURIComponent(entry.url || '').includes('/bass/3.mp3'))).toBe(true);
 });
 
 /** 8 kHz mono WAV with a sine of the given full-scale amplitude. */
@@ -211,7 +212,7 @@ test('a quiet rendition is loudness-matched so switching variants does not jump 
   const original = toneWav(440, .2);
   const quiet = toneWav(440, .2 * 10 ** (-10 / 20));
   const evidence = await seedVersions(page, route => serveAudio(route, quiet), original);
-  await prepared(page);
+  await prepared(page, 'original');
   await page.evaluate(async () => {
     const modulePath = '/src/features/ambience.ts';
     const {ensureMusicOutput} = await import(modulePath);
@@ -238,7 +239,7 @@ test('a quiet rendition is loudness-matched so switching variants does not jump 
   const baseline = await medianRms();
   expect(baseline).toBeGreaterThan(.02);
   await page.locator('#miniAudioVersion [data-audio-version="bass"]').click();
-  await expect.poll(() => page.evaluate(() => (globalThis as any).state.activeAudioVersion)).toBe('bass');
+  await prepared(page, 'bass');
   await page.waitForTimeout(400); // crossfade (.12 s) plus shaper settle
   const matched = await medianRms();
   expect(matched).toBeGreaterThan(.02);
@@ -248,11 +249,11 @@ test('a quiet rendition is loudness-matched so switching variants does not jump 
   expect(evidence.pageErrors).toEqual([]);
 });
 
-test('all versions prepare before selection and warm switches never pause, reload or refetch the track', async ({page}) => {
+test('only the selected version downloads, and later choices fetch on demand', async ({page}) => {
   const evidence = await seedVersions(page);
-  await prepared(page);
-  expect(evidence.requests.some(url => decodeURIComponent(url).includes('/bass/3.mp3'))).toBe(true);
-  expect(evidence.requests.some(url => decodeURIComponent(url).includes('/bass-reverb/3.mp3'))).toBe(true);
+  await prepared(page, 'original');
+  expect(evidence.requests.some(url => decodeURIComponent(url).includes('/bass/3.mp3'))).toBe(false);
+  expect(evidence.requests.some(url => decodeURIComponent(url).includes('/bass-reverb/3.mp3'))).toBe(false);
   const before = await page.evaluate(() => {
     const audio = (globalThis as any).state.audio;
     (window as any).__switchEvents = [];
@@ -261,14 +262,17 @@ test('all versions prepare before selection and warm switches never pause, reloa
     }
     return audio.currentSrc;
   });
-  const requests = evidence.requests.length;
-  for (const version of ['bass', 'bass-reverb', 'original', 'bass-reverb', 'bass']) {
-    await page.locator(`#miniAudioVersion [data-audio-version="${version}"]`).click();
-    await expect.poll(() => page.evaluate(() => (globalThis as any).state.activeAudioVersion)).toBe(version);
-  }
+
+  await page.locator('#miniAudioVersion [data-audio-version="bass"]').click();
+  await prepared(page, 'bass');
+  expect(evidence.requests.some(url => decodeURIComponent(url).includes('/bass/3.mp3'))).toBe(true);
+  expect(evidence.requests.some(url => decodeURIComponent(url).includes('/bass-reverb/3.mp3'))).toBe(false);
+  await page.locator('#miniAudioVersion [data-audio-version="bass-reverb"]').click();
+  await prepared(page, 'bass-reverb');
+  expect(evidence.requests.some(url => decodeURIComponent(url).includes('/bass-reverb/3.mp3'))).toBe(true);
+
   expect(await page.evaluate(() => (window as any).__switchEvents)).toEqual([]);
   expect(await page.evaluate(() => (globalThis as any).state.audio.currentSrc)).toBe(before);
-  expect(evidence.requests.length).toBe(requests);
   expect(evidence.pageErrors).toEqual([]);
 });
 
@@ -309,8 +313,9 @@ function toneAudio(frequency: number): Buffer {
 
 test('resuming a suspended audio engine realigns every sound to the native playhead', async ({page}) => {
   await seedVersions(page);
-  await prepared(page);
+  await prepared(page, 'original');
   await page.locator('#miniAudioVersion [data-audio-version="bass"]').click();
+  await prepared(page, 'bass');
   const result = await page.evaluate(async () => {
     const modulePath = '/src/features/ambience.ts';
     const {ensureMusicOutput} = await import(modulePath), {context} = ensureMusicOutput();
@@ -339,9 +344,9 @@ test('resuming a suspended audio engine realigns every sound to the native playh
   expect(result.paused).toBe(false); expect(result.version).toBe('bass');
 });
 
-test('the audible output crossfades between prepared sounds without silence and obeys seek, volume and Pause', async ({page}) => {
+test('switching versions fetches on demand and plays the newly selected sound', async ({page}) => {
   await seedVersions(page, route => serveAudio(route, toneAudio(route.request().url().includes('bass-reverb') ? 880 : 440)), toneAudio(220));
-  await prepared(page);
+  await prepared(page, 'original');
   await page.evaluate(async () => {
     const modulePath = '/src/features/ambience.ts';
     const {ensureMusicOutput} = await import(modulePath);
@@ -349,24 +354,34 @@ test('the audible output crossfades between prepared sounds without silence and 
     const analyser = context.createAnalyser(); analyser.fftSize = 2048;
     destination.connect(analyser);
     (window as any).__soundProbe = {context, analyser};
+    (window as any).__transportEvents = [];
+    for (const type of ['pause', 'waiting', 'loadstart', 'emptied', 'seeking']) {
+      (globalThis as any).state.audio.addEventListener(type, () => (window as any).__transportEvents.push(type));
+    }
   });
-  await page.locator('#miniAudioVersion [data-audio-version="bass"]').click();
-  await expect.poll(() => page.evaluate(() => (globalThis as any).state.activeAudioVersion)).toBe('bass');
-  const result = await page.evaluate(async () => {
+  const sound = async () => page.evaluate(async () => {
     const {context, analyser} = (window as any).__soundProbe;
+    await new Promise(resolve => setTimeout(resolve, 250));
     const samples = new Float32Array(analyser.fftSize);
-    const rms = () => {analyser.getFloatTimeDomainData(samples);return Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);};
-    await new Promise(resolve => setTimeout(resolve, 180));
-    const before = rms(), levels: number[] = [];
-    document.querySelector<HTMLButtonElement>('#miniAudioVersion [data-audio-version="bass-reverb"]').click();
-    for (let i = 0; i < 25; i++) {await new Promise(resolve => setTimeout(resolve, 10));levels.push(rms());}
+    analyser.getFloatTimeDomainData(samples);
+    const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
     const bins = new Float32Array(analyser.frequencyBinCount); analyser.getFloatFrequencyData(bins);
     let peak = 0; for (let i = 1; i < bins.length; i++) if (bins[i] > bins[peak]) peak = i;
-    return {before, minimum:Math.min(...levels), frequency:peak * context.sampleRate / analyser.fftSize};
+    return {rms, frequency: peak * context.sampleRate / analyser.fftSize};
   });
-  expect(result.before).toBeGreaterThan(.05);
-  expect(result.minimum).toBeGreaterThan(.03);
-  expect(result.frequency).toBeGreaterThan(850); expect(result.frequency).toBeLessThan(910);
+
+  await page.locator('#miniAudioVersion [data-audio-version="bass"]').click();
+  await prepared(page, 'bass');
+  const bass = await sound();
+  expect(bass.rms).toBeGreaterThan(.02);
+  expect(bass.frequency).toBeGreaterThan(420); expect(bass.frequency).toBeLessThan(460);
+
+  await page.locator('#miniAudioVersion [data-audio-version="bass-reverb"]').click();
+  await prepared(page, 'bass-reverb');
+  const reverb = await sound();
+  expect(reverb.rms).toBeGreaterThan(.02);
+  expect(reverb.frequency).toBeGreaterThan(850); expect(reverb.frequency).toBeLessThan(910);
+  expect(await page.evaluate(() => (window as any).__transportEvents)).toEqual([]);
   const muffledFrequency = await page.evaluate(async () => {
     const modulePath = '/src/features/ambience.ts';
     const {setMuffleMode} = await import(modulePath); setMuffleMode(true);
