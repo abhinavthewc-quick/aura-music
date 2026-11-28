@@ -194,13 +194,15 @@ Detailed steps, env vars and verification checklists live in
 
 ## Screenshots
 
-These are earlier documentation captures; they are not release-verification
-evidence for the current remediation. Use the current browser suite and its
-reviewed desktop/mobile captures when judging the latest interface.
+Captured from the current production build with a seeded test library.
 
-| Desktop library | Settings | Mobile |
+| Desktop library | Settings | Mobile home |
 | --- | --- | --- |
-| <img src="docs/assets/library-desktop.webp" width="420" alt="Library with track list"> | <img src="docs/assets/settings-desktop.webp" width="420" alt="Settings dialog"> | <img src="docs/assets/home-mobile.webp" width="200" alt="Mobile home"> |
+| <img src="docs/assets/library-desktop.webp" width="420" alt="Library with transparent track rows and favourite controls"> | <img src="docs/assets/settings-desktop.webp" width="420" alt="Settings dialog"> | <img src="docs/assets/home-mobile.webp" width="200" alt="Mobile home with search and quick picks"> |
+
+| Now playing — desktop | Now playing — mobile |
+| --- | --- |
+| <img src="docs/assets/now-playing-desktop.webp" width="620" alt="Desktop Now Playing view with red record sleeve, transport controls and lyrics panel"> | <img src="docs/assets/now-playing-mobile.webp" width="260" alt="Mobile Now Playing view with red artwork and sound-mode controls"> |
 
 ## Project status
 
