@@ -87,8 +87,10 @@ Angelrider/sonora/
 ├── originals/Artist - Song [dQw4w9WgXcQ].opus
 ├── originals/Other Artist - Track.mp3
 ├── covers/Artist - Song [dQw4w9WgXcQ].webp
-├── versions/dQw4w9WgXcQ/bass.mp3
-├── versions/dQw4w9WgXcQ/bass-reverb.mp3
+├── versions/dQw4w9WgXcQ/bass.m4a            # AAC renditions (see streaming.md)
+├── versions/dQw4w9WgXcQ/bass-reverb.m4a
+├── stream/dQw4w9WgXcQ.m4a                   # streaming encode of the original
+├── catalog/streams.json                    # revisions + loudness for the above
 └── manifest.json                           # song/artist metadata
 ```
 
@@ -101,6 +103,10 @@ Conventions:
 
 - The trailing ` [11-char-id]` is the **canonical identity** and is used by
   dedupe, manifest lookup and the site’s “already uploaded” checks.
+- `versions/` and `stream/` are attachment stores, never catalogue entries: the
+  listing is filtered so an encode can never appear as a second song. Their
+  paths, revisions and baked loudness are published in `catalog/streams.json`
+  and described in [preprocessed versions](audio-versions.md).
 - Covers pair by **basename**, case-insensitively, ignoring the extension.
 - Filenames follow `Artist - Title [id].ext`; `Artist - Topic - Title` is
   normalised so the artist stays one segment.
