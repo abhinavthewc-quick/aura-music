@@ -122,3 +122,33 @@ test('registry outages and malformed responses keep originals playable without f
     }
   } finally {globalThis.fetch=originalFetch;}
 });
+
+test('AAC renditions are accepted and loudness is published without trusting wild values', () => {
+  const files = normalizeAudioVersions({
+    bass: {path: 'versions/bass/abcdefghijk.m4a', revision: 'abc_DEF-123', duration: 200.5, loudness: -14.04, peak: -1.02},
+    'bass-reverb': {path: 'versions/bass-reverb/abcdefghijk.m4a', loudness: -71, peak: 3},
+  });
+  expect(files.bass).toEqual({path: 'versions/bass/abcdefghijk.m4a', revision: 'abc_DEF-123', duration: 200.5, loudness: -14, peak: -1});
+  // Out-of-range loudness is dropped, not clamped: a bad number must not be
+  // used to gain-match audio.
+  expect(files['bass-reverb']).toEqual({path: 'versions/bass-reverb/abcdefghijk.m4a'});
+  for (const path of ['versions/bass/abcdefghijk.aac', 'stream/abcdefghijk.m4a', 'versions/bass.mp3']) {
+    expect(normalizeAudioVersions({bass: {path}})).toEqual({});
+  }
+});
+
+test('the streaming index is parsed alongside renditions and rejects foreign paths', () => {
+  const index = parseAudioVersionsIndex({v: 1, tracks: {}, streams: {
+    'video:abcdefghijk': {path: 'stream/abcdefghijk.m4a', revision: 'f'.repeat(64), duration: 199.9, loudness: -14, peak: -1},
+    'video:zzzzzzzzzzz': {path: 'stream/zzzzzzzzzzz.m4a', revision: 'https://evil.example/x'},
+    'id:hf:Artist - Song [abcdefghijk].opus': {path: 'stream/track-0123456789abcdef0123.m4a'},
+  }});
+  expect(index.streams).toEqual({
+    'video:abcdefghijk': {path: 'stream/abcdefghijk.m4a', revision: 'f'.repeat(64), duration: 199.9, loudness: -14, peak: -1},
+    // A revision that is not a token is dropped; the path still plays.
+    'video:zzzzzzzzzzz': {path: 'stream/zzzzzzzzzzz.m4a'},
+    'id:hf:Artist - Song [abcdefghijk].opus': {path: 'stream/track-0123456789abcdef0123.m4a'},
+  });
+  expect(parseAudioVersionsIndex({v: 1, tracks: {}, streams: {'video:abcdefghijk': {path: 'versions/bass/abcdefghijk.m4a'}}}).streams).toBeUndefined();
+  expect(parseAudioVersionsIndex({v: 1, tracks: {}, streams: {'video:abcdefghijk': {path: 'stream/abcdefghijk.mp3'}}}).streams).toBeUndefined();
+});

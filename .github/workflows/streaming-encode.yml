@@ -1,0 +1,128 @@
+name: Encode streaming renditions
+
+# Publishes the lightweight, universally playable copies of the library:
+#   stream/<key>.m4a            AAC 128k, faststart, -14 LUFS
+#   versions/<key>/bass.m4a     the renditions, gain-matched at encode time
+#   versions/<key>/bass-reverb.m4a
+# plus catalog/streams.json, the index the site reads as an overlay.
+#
+# Temporary by design: run it until the index covers the library, then delete
+# it. Re-running is safe and incremental — a track whose stream is already in
+# the index is skipped, so an interrupted run resumes where it stopped.
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Max tracks this run (0 = everything not yet encoded)'
+        required: false
+        default: '0'
+        type: string
+      only:
+        description: 'Comma-separated refs or ids to encode (empty = all)'
+        required: false
+        default: ''
+        type: string
+      batch:
+        description: 'Tracks per upload batch'
+        required: false
+        default: '20'
+        type: string
+      concurrency:
+        description: 'ffmpeg lanes'
+        required: false
+        default: '3'
+        type: string
+      force:
+        description: 'Re-encode tracks that are already published'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: streaming-encode
+  cancel-in-progress: false
+
+jobs:
+  encode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install ffmpeg and the Hugging Face CLI
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install -q --upgrade huggingface_hub
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+          hf --help >/dev/null && echo "hf CLI ok"
+
+      - name: Encode and publish
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_BUCKET_ID: ${{ secrets.HF_BUCKET_ID }}
+          LIMIT: ${{ inputs.limit }}
+          ONLY: ${{ inputs.only }}
+          BATCH: ${{ inputs.batch }}
+          LANES: ${{ inputs.concurrency }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          : "${HF_TOKEN:?Secret HF_TOKEN is not set - configure it from the admin panel.}"
+          : "${HF_BUCKET_ID:?Secret HF_BUCKET_ID is not set - configure it from the admin panel.}"
+          ARGS=(--bucket "$HF_BUCKET_ID" --batch "${BATCH:-20}" --concurrency "${LANES:-3}")
+          if [ -n "${LIMIT:-}" ] && [ "$LIMIT" != "0" ]; then ARGS+=(--limit "$LIMIT"); fi
+          if [ -n "${ONLY//[[:space:]]/}" ]; then ARGS+=(--only "$ONLY"); fi
+          if [ "${FORCE:-false}" = "true" ]; then ARGS+=(--force); fi
+          node scripts/build-streams.mjs "${ARGS[@]}"
+
+      - name: Verify published objects
+        env:
+          HF_BUCKET_ID: ${{ secrets.HF_BUCKET_ID }}
+        run: |
+          set -euo pipefail
+          node - <<'JS'
+          const bucket = process.env.HF_BUCKET_ID;
+          const url = (path) => `https://huggingface.co/buckets/${bucket}/resolve/${path}`;
+          const index = await (await fetch(url('catalog/streams.json'))).json();
+          const tracks = Object.entries(index.tracks || {});
+          console.log(`index: ${tracks.length} track(s), updated ${new Date((index.updatedAt || 0) * 1000).toISOString()}`);
+          const withRenditions = tracks.filter(([, f]) => f.bass || f['bass-reverb']).length;
+          console.log(`with renditions: ${withRenditions}`);
+          const sample = tracks.slice(-3);
+          for (const [ref, files] of sample) {
+            const paths = [files.stream?.path, files.bass?.path, files['bass-reverb']?.path].filter(Boolean);
+            for (const path of paths) {
+              const head = await fetch(url(path), {method: 'HEAD'});
+              const length = Number(head.headers.get('content-length')) || 0;
+              console.log(`${head.status} ${(length / 1048576).toFixed(2)}MB ${path}`);
+              if (!head.ok || !length) process.exitCode = 1;
+            }
+            if (!paths.length) { console.log(`no files for ${ref}`); process.exitCode = 1; }
+          }
+          JS
+
+      - name: Job summary
+        if: always()
+        env:
+          HF_BUCKET_ID: ${{ secrets.HF_BUCKET_ID }}
+        run: |
+          {
+            echo "### Streaming encodes"
+            echo ""
+            echo "Bucket: \`$HF_BUCKET_ID\`"
+            echo ""
+            echo "Renditions are only advertised by the site once they are listed in"
+            echo "\`catalog/streams.json\`; anything not yet encoded keeps playing the"
+            echo "Opus original and the MP3 renditions."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,7 @@
 import { archiveTree, authenticated, LEASE_SECONDS, MODES, originalId, publicVersions, renditionPath,
   safePath, trackRef, validKey, type RegistryEnv, type VersionDatabase } from '../lib/version-registry';
 import { audioEvent } from '../lib/audio-processing-admin';
+import { mergeVersions, readStreamIndex } from '../lib/stream-index';
 
 interface Context { request: Request; env: RegistryEnv }
 /**
@@ -41,7 +42,13 @@ async function finishTelemetry(db: VersionDatabase, body: any, stage: string, me
 }
 export const onRequestGet = async ({env}: Context): Promise<Response> => {
   if (!env.VERSION_DB) return json({error: 'Version registry unavailable'}, 503);
-  try { return json(await publicVersions(env.VERSION_DB), 200, true); }
+  try {
+    // The registry says which renditions exist; the bucket's streaming index
+    // says which bytes to play for them and what loudness they carry.
+    const bucket = env.HF_BUCKET_ID || 'Angelrider/sonora';
+    const [versions, overlay] = await Promise.all([publicVersions(env.VERSION_DB), readStreamIndex(bucket)]);
+    return json(mergeVersions(versions, overlay), 200, true);
+  }
   catch { return json({error: 'Version registry unavailable'}, 503); }
 };
 export const onRequestPost = async ({request, env}: Context): Promise<Response> => {

@@ -82,9 +82,9 @@ export function warmPath(path: string, mode: WarmMode, revision = ''): void {
 /** Warm a track the listener is about to play. Called from hover, focus and
  *  pointer-down, so the tap itself inherits a resolved, edge-cached stream. */
 export function warmSong(song: any, mode: WarmMode = 'meta'): void {
-  const path = song?.hfPath;
+  const path = song?.stream?.path || song?.hfPath;
   if (!prefetchEnabled || !path || !song?.isHf || song.isYouTube || song.isLocal || song.missing) return;
-  warmPath(path, mode);
+  warmPath(path, mode, song?.stream?.revision || '');
 }
 
 /** Warm a specific rendition — hovering its button, or remembering the
@@ -105,8 +105,10 @@ export function warmVersion(song: any, version: AudioVersion, mode: WarmMode = '
 export function preloadTrack(song: any): void {
   if (!prefetchEnabled || !song?.hfPath || !song?.isHf || song.isYouTube || song.isLocal || song.missing) return;
   if (constrained()) return;
-  const path = song.hfPath;
-  const revision = audioRevision(path);
+  // Prefer the light streaming encode: the bytes that arrive are the ones the
+  // transport will actually play.
+  const path = song.stream?.path || song.hfPath;
+  const revision = song.stream?.revision || audioRevision(path);
   const url = getAudioStreamUrl(path, revision);
   if (fetched.has(url) || preloadJob?.url === url) return;
   preloadJob?.abort.abort();

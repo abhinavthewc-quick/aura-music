@@ -10,7 +10,7 @@ import { createPlaybackContext, upcomingContextIds } from '../core/playback-cont
 import { resolveTrackId, stableTrackRef, trackAvailable } from '../core/track-identity';
 import { getAudioStreamUrl, hfFileUrl } from '../core/catalog';
 import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
-import { ParallelAudioDeck, type VersionSources } from '../core/parallel-audio-deck';
+import { ParallelAudioDeck, type VersionLoudness, type VersionSources } from '../core/parallel-audio-deck';
 import { canHover, preloadTrack, warmAllowed, warmSong } from '../core/audio-prefetch';
 import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop } from './lyrics';
 /* ===== 2955-2994 ===== */
@@ -548,10 +548,12 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       const files = normalizeAudioVersions(song.audioVersions);
       if (!Object.keys(files).length) return;
       const sources: VersionSources = {original: [song.url, song.hfUrl].filter(Boolean)};
+      const loudness: VersionLoudness = {};
       for (const [version, file] of Object.entries(files)) {
         sources[version] = [getAudioStreamUrl(file.path, file.revision), hfFileUrl(file.path)];
+        if (typeof file.loudness === 'number') loudness[version as AudioVersion] = file.loudness;
       }
-      parallelDeck.load(sources, resolveAudioVersion(song, state.preferredAudioVersion));
+      parallelDeck.load(sources, resolveAudioVersion(song, state.preferredAudioVersion), loudness);
     }
     window.addEventListener('aura:room-mode-changed', () => {
       if (roomModeActive()) { parallelDeck.dispose(); state.activeAudioVersion = 'original'; }

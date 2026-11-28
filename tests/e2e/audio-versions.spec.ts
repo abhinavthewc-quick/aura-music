@@ -13,7 +13,13 @@ async function serveAudio(route: Route, audio = silentAudio()) {
   return route.fulfill({contentType:'audio/wav', headers:{'accept-ranges':'bytes'}, body:audio});
 }
 
-async function seedVersions(page: Page, intercept?: (route: Route) => Promise<unknown>, originalAudio?: Buffer) {
+type VersionsFor = (id: number) => any;
+const defaultVersions: VersionsFor = (id) => ({
+  bass:{path:`versions/bass/${id}.mp3`}, 'bass-reverb':{path:`versions/bass-reverb/${id}.mp3`},
+});
+
+async function seedVersions(page: Page, intercept?: (route: Route) => Promise<unknown>, originalAudio?: Buffer,
+  versionsFor: VersionsFor = defaultVersions) {
   const evidence = await seedAura(page);
   const audio = silentAudio();
   const requests: string[] = [];
@@ -22,14 +28,15 @@ async function seedVersions(page: Page, intercept?: (route: Route) => Promise<un
     return intercept ? intercept(route) : serveAudio(route, audio);
   });
   if (originalAudio) await page.context().route('**/__test__/audio/3.wav', route => serveAudio(route, originalAudio));
-  await page.evaluate(() => {
+  const versions: Record<number, any> = {1: versionsFor(1), 3: versionsFor(3)};
+  await page.evaluate((byId) => {
     const state = (globalThis as any).state;
     for (const id of [1,3]) {
       const song = state.songs.find((song:any) => song.id === id);
       song.isHf = true;
-      song.audioVersions = {bass:{path:`versions/bass/${id}.mp3`}, 'bass-reverb':{path:`versions/bass-reverb/${id}.mp3`}};
+      song.audioVersions = byId[id];
     }
-  });
+  }, versions);
   await openPlaylist(page);
   await page.locator('[data-play-playlist]').click();
   await expect.poll(() => page.evaluate(() => (globalThis as any).state.audio.readyState)).toBeGreaterThan(0);
@@ -332,4 +339,37 @@ test('the audible output crossfades between prepared sounds without silence and 
   })).toBeLessThan(.005);
   await page.evaluate(() => (globalThis as any).__mediaActions.pause());
   expect(await page.evaluate(() => (globalThis as any).state.audio.paused)).toBe(true);
+});
+
+test('a rendition that publishes its loudness never downloads the original to measure it', async ({page}) => {
+  const originalFetches: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() !== 'fetch') return;
+    const url = request.url();
+    if (url.includes('/__test__/audio/') || url.includes('originals/')) originalFetches.push(url);
+  });
+  const evidence = await seedVersions(page, undefined, undefined, (id) => ({
+    bass: {path: `versions/bass/${id}.m4a`, revision: 'a'.repeat(64), loudness: -14, peak: -1},
+    'bass-reverb': {path: `versions/bass-reverb/${id}.m4a`, revision: 'b'.repeat(64), loudness: -14, peak: -1},
+  }));
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.isPlaying)).toBe(true);
+  await page.locator('#miniAudioVersion [data-audio-version="bass"]').click();
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.activeAudioVersion)).toBe('bass');
+  // The re-encoded rendition is what the deck asked for…
+  expect(evidence.requests.some((url) => decodeURIComponent(url).includes('versions/bass/3.m4a'))).toBe(true);
+  // …and the original was never re-downloaded just to learn how loud it is.
+  expect(originalFetches).toEqual([]);
+  expect(evidence.pageErrors).toEqual([]);
+});
+
+test('without published loudness the original is still measured once', async ({page}) => {
+  const originalFetches: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'fetch' && request.url().includes('/__test__/audio/3.wav')) originalFetches.push(request.url());
+  });
+  await seedVersions(page);
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.isPlaying)).toBe(true);
+  await page.locator('#miniAudioVersion [data-audio-version="bass"]').click();
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.activeAudioVersion)).toBe('bass');
+  expect(originalFetches.length).toBeGreaterThan(0);
 });

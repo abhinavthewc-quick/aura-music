@@ -1,5 +1,6 @@
 import { compileCatalog } from '../../src/core/catalog';
 import { publicVersions, type RegistryEnv } from '../lib/version-registry';
+import { mergeVersions, readStreamIndex } from '../lib/stream-index';
 
 interface Context {
   request: Request;
@@ -48,6 +49,7 @@ function compactTrack(track: any) {
     duration: track.duration,
     videoId: track.videoId,
     hfPath: track.hfPath,
+    stream: track.stream,
     img: track.img,
     size: track.size,
     audioVersions: track.audioVersions,
@@ -102,15 +104,21 @@ export const onRequestGet = async ({ request, env, waitUntil }: Context): Promis
   }
 
   try {
-    const [items, manifest, versions] = await Promise.all([
+    const [items, manifest, versions, overlay] = await Promise.all([
       listItems(),
       fetch(MANIFEST_URL, HF_CACHE)
         .then((response) => (response.ok ? response.json() : {}))
         .catch(() => ({})),
       env.VERSION_DB ? publicVersions(env.VERSION_DB).catch(() => null) : Promise.resolve(null),
+      readStreamIndex(BUCKET),
     ]);
 
-    const tracks = compileCatalog(items, (manifest as any) || {}, versions);
+    /* A registry outage must not hide the streaming encodes: they are files in
+       the bucket and play fine on their own. */
+    const versionsData = versions
+      ? mergeVersions(versions, overlay)
+      : overlay ? mergeVersions({v: 1 as const, tracks: {}}, overlay) : null;
+    const tracks = compileCatalog(items, (manifest as any) || {}, versionsData);
     if (!tracks.length) throw new Error('catalogue compiled empty');
 
     const artists = (manifest as any)?.artists;

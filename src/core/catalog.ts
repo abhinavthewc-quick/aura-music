@@ -1,5 +1,5 @@
 import { artistMatchKey } from './artist-names';
-import { isAudioVersionPath, normalizeAudioVersions, parseAudioVersionsIndex } from './audio-versions';
+import { isAudioVersionPath, normalizeAudioVersions, normalizeStreamFile, parseAudioVersionsIndex } from './audio-versions';
 
 /* Dynamic catalog: lists tracks (audio + cover art) from the public
    Hugging Face storage bucket at runtime instead of hardcoding them.
@@ -294,6 +294,14 @@ export function compileCatalog(items: any[], manifest: Manifest, versionsData: u
     for (const mode of ['bass', 'bass-reverb'] as const) {
       if (audioVersions[mode] && !seenPaths.has(audioVersions[mode].path)) delete audioVersions[mode];
     }
+    // The streaming encode is the same music in AAC/MP4: universal in Safari,
+    // always faststart, normalised loudness, and roughly a third lighter than
+    // the Opus source. The Opus original stays the fallback and the download.
+    // Never advertise a stream the listing does not contain: the index can be
+    // written a few seconds before an upload settles, and a 404 here would be a
+    // track that refuses to play.
+    const candidate = normalizeStreamFile(versions.streams?.[ref]);
+    const stream = candidate && seenPaths.has(candidate.path) ? candidate : null;
     return {
       id: 'hf:' + originalPath,
       title: (m?.t || title) || title,
@@ -302,9 +310,10 @@ export function compileCatalog(items: any[], manifest: Manifest, versionsData: u
       year: m?.y || '',
       duration: typeof m?.d === 'number' ? m.d : 0,
       videoId,
-      url: getAudioStreamUrl(a.path),
+      url: getAudioStreamUrl(stream?.path || a.path, stream?.revision),
       hfUrl: hfFileUrl(a.path),
       hfPath: a.path,
+      stream: stream || undefined,
       img: cover ? hfFileUrl(cover) : DEFAULT_COVER,
       favorite: false,
       isHf: true,
@@ -417,10 +426,14 @@ export function tracksFromCatalogResponse(data: unknown): any[] | null {
   for (const t of payload.tracks) {
     if (!t || typeof t.id !== 'string' || typeof t.title !== 'string' || typeof t.img !== 'string') return null;
     const hfPath = typeof t.hfPath === 'string' ? t.hfPath : '';
-    const url = typeof t.url === 'string' && t.url ? t.url : hfPath ? getAudioStreamUrl(hfPath) : '';
+    const stream = normalizeStreamFile(t.stream);
+    const url = typeof t.url === 'string' && t.url
+      ? t.url
+      : stream ? getAudioStreamUrl(stream.path, stream.revision) : hfPath ? getAudioStreamUrl(hfPath) : '';
     if (!url) return null;
     out.push({
       ...t,
+      stream: stream || undefined,
       url,
       hfUrl: typeof t.hfUrl === 'string' && t.hfUrl ? t.hfUrl : hfPath ? hfFileUrl(hfPath) : '',
       favorite: false,

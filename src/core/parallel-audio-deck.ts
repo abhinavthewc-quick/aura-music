@@ -2,6 +2,8 @@ import type { AudioVersion } from './audio-versions';
 import { bufferChannels, matchLevelToReference, measureAudioBuffer, toAudioBuffer, type LoudnessStats } from './loudness';
 
 export type VersionSources = Partial<Record<AudioVersion, string[]>>;
+/** Loudness an encoder already baked into a rendition, in LUFS. */
+export type VersionLoudness = Partial<Record<AudioVersion, number>>;
 export type VersionLoadState = 'loading' | 'ready' | 'failed';
 export const VERSION_FADE_SECONDS = .12;
 interface Voice { source: AudioBufferSourceNode; gain: GainNode }
@@ -18,6 +20,8 @@ export class ParallelAudioDeck {
   private sourceBuffers = new Map<AudioVersion, AudioBuffer>();
   private gains = new Map<AudioVersion, number>();
   private reference: LoudnessStats | null = null;
+  /** Loudness published by the encoder for each rendition, when it has one. */
+  private expectedLufs: VersionLoudness = {};
   private voices = new Map<AudioVersion, Voice>();
   private abort: AbortController | null = null;
   private generation = 0;
@@ -82,10 +86,11 @@ export class ParallelAudioDeck {
     });
   }
 
-  load(sources: VersionSources, preferred: AudioVersion): void {
+  load(sources: VersionSources, preferred: AudioVersion, loudness: VersionLoudness = {}): void {
     this.dispose();
     this.enabled = true;
     this.sources = sources;
+    this.expectedLufs = loudness;
     this.requested = preferred;
     this.abort = new AbortController();
     const generation = this.generation;
@@ -225,10 +230,12 @@ export class ParallelAudioDeck {
     const signal = this.abort.signal;
     const context = this.output.context;
     // A rendition is level-matched against the song's original, so preparing one
-    // needs the original's measured loudness. That reference is fetched lazily
-    // here rather than on load(): a listener who never switches versions never
-    // pays for it, and one who does pays exactly once, at the moment they ask.
-    if (version !== 'original' && !this.reference && this.sources.original) {
+    // needs a loudness reference. The encoder bakes the match into every file it
+    // publishes and reports the result, so when that number exists the original
+    // is never fetched: the reference is metadata, not 4 MB of audio. Without it
+    // (older renditions) the original is still measured — lazily, once, at the
+    // moment the listener actually asks for a different sound.
+    if (version !== 'original' && !this.reference && !this.expectedLufs[version] && this.sources.original) {
       void this.prepare('original', this.sources.original, generation, priority);
     }
     for (const url of [...new Set(urls)]) {
@@ -301,7 +308,7 @@ export class ParallelAudioDeck {
       }
       return {buffer};
     }
-    if (!this.reference) {
+    if (!this.reference && !this.expectedLufs[version]) {
       this.sourceBuffers.set(version, buffer);
       return {buffer};
     }
@@ -310,9 +317,11 @@ export class ParallelAudioDeck {
 
   /** Apply the reference correction to a rendition's untouched source buffer. */
   private matchedBuffer(version: AudioVersion, source: AudioBuffer, precomputed?: LoudnessStats): AudioBuffer {
-    const reference = this.reference;
-    if (!reference || version === 'original') return source;
-    const result = matchLevelToReference(bufferChannels(source), source.sampleRate, reference.lufs, precomputed);
+    // A measured original wins; an encoder's published figure is the fallback
+    // for renditions that were matched before they left the encoder.
+    const referenceLufs = this.reference?.lufs ?? this.expectedLufs[version];
+    if (referenceLufs === undefined || version === 'original') return source;
+    const result = matchLevelToReference(bufferChannels(source), source.sampleRate, referenceLufs, precomputed);
     const applied = result?.gainDb ?? 0;
     this.gains.set(version, applied);
     return result ? toAudioBuffer(source, result.channels) : source;
@@ -418,6 +427,7 @@ export class ParallelAudioDeck {
     this.sourceBuffers.clear();
     this.gains.clear();
     this.reference = null;
+    this.expectedLufs = {};
     this.sources = {};
     this.deferred = null;
     this.kicked = false;

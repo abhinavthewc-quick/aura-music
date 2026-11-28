@@ -90,3 +90,13 @@ test('compileCatalog drops pruned artists and dedupes a manual upload against it
   ], {}, versions);
   expect(tracks.map((t) => t.id)).toEqual(['hf:' + MAIN]);
 });
+test('streaming encodes are attachments, never extra tracks', () => {
+  const tracks = compileCatalog([
+    {type: 'file', path: 'Artist - Song [prXvpLr8WIs].opus', size: 4_000_000},
+    {type: 'file', path: 'stream/prXvpLr8WIs.m4a', size: 2_000_000},
+    {type: 'file', path: 'versions/prXvpLr8WIs/bass.m4a', size: 2_000_000},
+  ], {}, {v: 1, tracks: {}, streams: {'video:prXvpLr8WIs': {path: 'stream/prXvpLr8WIs.m4a', revision: 'r1'}}});
+  expect(tracks).toHaveLength(1);
+  expect(tracks[0].stream.path).toBe('stream/prXvpLr8WIs.m4a');
+  expect(decodeURIComponent(tracks[0].url)).toContain('path=stream/prXvpLr8WIs.m4a');
+});
