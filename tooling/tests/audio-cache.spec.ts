@@ -306,7 +306,9 @@ test('cache identities change on regeneration and never reuse a bare legacy obje
   const keys:string[] = [];
   mockedFetch(call => {
     const key = decodeURIComponent(new URL(call.url).pathname).replace('/unit-cache/','');
-    keys.push(key);
+    // The endpoint may consult the published streaming index; that read is not
+    // a cache object and must not shift the positions asserted below.
+    if (!key.endsWith('catalog/streams.json')) keys.push(key);
     return call.method === 'HEAD' ? new Response(null) : new Response('audio');
   });
   const first = await onRequestGet({request:audioRequest(path),env});
