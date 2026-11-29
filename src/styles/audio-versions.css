@@ -45,3 +45,10 @@
 .sound-mode-option[aria-checked="true"] .sound-mode-check { opacity: 1; }
 .sound-mode-option .sound-ready-dot { position: static; width: 6px; height: 6px; margin-left: 2px; }
 .sound-mode #audioVersionStatus { margin: 8px 0 0; color: var(--text-sub); font-size: 12px; line-height: 1.4; text-align: center; }
+/* On desktop the player is a fixed-height stage with overflow hidden, so a
+   menu dropping below the pill would be clipped at the bottom edge. Open it
+   upwards into the space above the control instead. */
+@media (min-width: 900px) {
+  .sound-mode-menu { top: auto; bottom: calc(100% + 10px); transform-origin: bottom center; transform: translate(-50%, 4px) scale(.98); }
+  .sound-mode.menu-open .sound-mode-menu { transform: translate(-50%, 0) scale(1); }
+}

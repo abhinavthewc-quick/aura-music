@@ -399,8 +399,8 @@ for (const viewport of surfaceViewports) {
     }
     await expect(page.locator('#fullPlayerLyricsContainer')).toContainText(/gamma first line/i);
     const sheetControls = viewport.width >= 900
-      ? '#upNextCloseBtn, #ytmTabLyricsBtn, #ytmTabRelatedBtn, #ytmTabQueueBtn'
-      : '#ytmTabLyricsBtn, #ytmTabRelatedBtn, #ytmTabQueueBtn';
+      ? '#ytmTabLyricsBtn, #ytmTabRelatedBtn, #ytmTabQueueBtn'
+      : '#upNextCloseBtn, #ytmTabLyricsBtn, #ytmTabRelatedBtn, #ytmTabQueueBtn';
     await targets44(page.locator(sheetControls));
     await page.locator('#ytmTabRelatedBtn').click();
     await expect(page.locator('#ytmRelatedPanel')).toBeVisible();
@@ -414,10 +414,11 @@ for (const viewport of surfaceViewports) {
     await namedVisibleButtons(page);
     await noHorizontalOverflow(page);
     await evidence(page, test.info(), `player-${viewport.width}-computed-layout`, ['#fullPlayerOverlay', '#upNextSheet', '#miniPlayer', '#ytmQueuePanel', '#fullPlayBtn']);
-    if (viewport.width >= 900) await page.locator('#upNextCloseBtn').click();
-    else {
-      // The phone sheet carries no cross; tapping the player around it dismisses it.
-      await page.mouse.click(viewport.width / 2, 80);
+    if (viewport.width >= 900) {
+      // The desktop side panel has no cross; close it through its handler.
+      await page.evaluate(() => (globalThis as any).closePlayerSheet());
+    } else {
+      await page.locator('#upNextCloseBtn').click();
     }
     await expect(page.locator('#upNextSheet')).toBeHidden();
     await expect(page.locator('#fullPlayerOverlay')).toHaveClass(/active/);

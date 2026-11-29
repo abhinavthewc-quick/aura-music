@@ -71,9 +71,9 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .16; }
 .ytm-tab-toggle.active { background: var(--accent-soft); color: var(--accent); }
 .up-next-sheet-close { display: grid; place-items: center; width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); }
 .up-next-sheet-close:hover { background: var(--hover); color: var(--text); }
-/* The phone sheet is put away by tapping the player around it, so it does not
-   carry its own cross. The desktop side panel keeps one. */
-@media (max-width: 899px) { .up-next-sheet-close { display: none; } }
+/* The phone companion sheet closes with its own cross; the desktop side panel
+   stays open as a fixture of the player and is dismissed by the panel controls. */
+@media (min-width: 900px) { .up-next-sheet-close { display: none; } }
 .player-sheet-panel, #ytmLyricsPanel, #ytmRelatedPanel, #ytmQueuePanel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 #ytmRelatedPanel { overflow-y: auto; padding: 20px; overscroll-behavior: contain; }
 #ytmQueuePanel { padding: 16px; }

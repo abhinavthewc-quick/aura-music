@@ -95,17 +95,17 @@ test.describe('ambient light', () => {
     await expect(page.locator('#fullTitle')).toHaveText('Gamma');
   });
 
-  test('the phone lyrics sheet has no cross, the desktop panel keeps one', async ({ page }) => {
+  test('the phone lyrics sheet has a cross, the desktop panel does not', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seedAura(page);
     await openPlayer(page, 390);
     await page.locator('#playerTabLyricsBtn').click();
     await expect(page.locator('#upNextSheet')).toHaveClass(/active/);
-    await expect(page.locator('#upNextCloseBtn')).toBeHidden();
+    await expect(page.locator('#upNextCloseBtn')).toBeVisible();
     await expect(page.locator('#ytmTabQueueBtn')).toBeVisible();
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(page.locator('#upNextCloseBtn')).toBeVisible();
+    await expect(page.locator('#upNextCloseBtn')).toBeHidden();
   });
 
   test('tapping the player around the phone sheet puts the sheet away', async ({ page }) => {
