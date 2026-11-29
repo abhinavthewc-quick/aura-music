@@ -61,6 +61,10 @@
   --dyn-rgb-hi: 255, 255, 255;
   --dyn-rgb-lo: 188, 188, 188;
   --dyn-fg: #0a0a0a;
+  /* Room light for the home screen and the full player. Neutral while
+     nothing has played; the scanned cover takes over the moment it exists. */
+  --ambient-rgb: 150, 150, 150;
+  --ambient-hi: 190, 190, 190;
   /* Compatibility aliases for the vanilla DOM modules. */
   --card-bg: var(--surface-1);
   --card-border: var(--line);
@@ -94,6 +98,11 @@
   --skeleton-shine: var(--hover);
   --shadow-sm: none;
   --shadow-md: var(--shadow-overlay);
+}
+
+html.has-dyn-color {
+  --ambient-rgb: var(--dyn-rgb);
+  --ambient-hi: var(--dyn-rgb-hi);
 }
 
 /* Light is the same room with daylight, not a separate blue/glass theme. */

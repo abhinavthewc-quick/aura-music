@@ -43,6 +43,21 @@ The mobile dock remains labeled and separate from Search. The mini player sits a
 
 Rich lyrics retain `--word-prog`, `.active`/`.passed`/`.upcoming`/`.done`, transliteration/translation tiers, size modes, and alignment modes. These are functional selectors, not decorative leftovers.
 
+## Room light
+
+The playing cover is the only lamp in the room. Once the artwork scan finds a
+usable colour, `html.has-dyn-color` binds `--ambient-rgb`/`--ambient-hi` to the
+cover palette; before that they hold a neutral gray so the room never sits in
+flat black or flashes a placeholder tint.
+
+- [Home](../src/styles/home.css) paints one bloom over the top of the shelf (`.home-ambient`), masked downward so the shelves stay readable.
+- The [full player](../src/styles/full-player.css) paints the same bloom under its crossfading wash (`.fp-bg::before`) and lets the cover cast a coloured shadow (`--art-shadow`); the 11 s breath is opacity-only and stops under reduced motion.
+- Both surfaces are one painted gradient each: no blur filters, no per-frame layout, no animation outside the reduced-motion contract.
+- The scan failing is not a reason to go dark: a cover with no usable colour leaves the current gradient in place instead of cross-fading to an empty layer.
+- The full player header carries only close and track options; the track title belongs under the artwork.
+- The phone companion sheet is dismissed by tapping the player around it, so it carries no close cross; the 900 px+ side panel keeps one.
+- Light theme hides Home's lamp and dims the player's wash, because daylight is already the light source.
+
 ## Theme compatibility
 
 The listener, sign-in, Admin and Rooms default to the canonical neutral-black identity. The listener retains its existing light-mode preference with neutral white surfaces and dark gray controls. Admin and Rooms expose no theme control. Artwork supplies color without changing transport contrast.

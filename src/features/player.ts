@@ -73,6 +73,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
        on an undefined var. */
     export function setDynamicColorVar(rgbStr){
       const root = document.documentElement.style;
+      document.documentElement.classList.toggle('has-dyn-color', !!rgbStr);
       if(!rgbStr){
         root.removeProperty('--dyn-rgb');
         root.removeProperty('--dyn-rgb-hi');
@@ -108,14 +109,21 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       if(key === fpGradientKey) return;
       fpGradientKey = key;
       const layers = [a, b];
+      const art = $('fullPlayerArt');
+      if(!c){
+        /* A cover with no usable colour leaves the room as it is instead of
+           cross-fading to an empty layer (which read as "no ambient light"). */
+        layers.forEach(layer => layer.classList.remove('fp-bg-on'));
+        if(art) art.style.setProperty('--art-shadow', 'rgba(0,0,0,.5)');
+        return;
+      }
       const cur = layers[fpBgSlot], next = layers[1 - fpBgSlot];
-      next.style.background = c ? `linear-gradient(180deg, ${c.top} 0%, ${c.mid} 52%, ${c.bottom} 100%)` : '';
+      next.style.background = `linear-gradient(180deg, ${c.top} 0%, ${c.mid} 52%, ${c.bottom} 100%)`;
       void next.offsetWidth;
       next.classList.add('fp-bg-on');
       cur.classList.remove('fp-bg-on');
       fpBgSlot = 1 - fpBgSlot;
-      const art = $('fullPlayerArt');
-      if(art) art.style.setProperty('--art-shadow', c ? c.shadow : 'rgba(0,0,0,.5)');
+      if(art) art.style.setProperty('--art-shadow', c.shadow);
     }
 
     export function applyDynamicPlayerColor(imgUrl){
@@ -1057,6 +1065,19 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       }
       updatePlayState();
     };
+
+    /* On phones the lyrics sheet has no close ×: tapping the player around it
+       (artwork, title, empty space) puts it away and leaves the player open.
+       The tab pills are exempt so Lyrics / Related / Up next keep switching
+       tabs instead of closing the sheet. */
+    $('fullPlayerOverlay').addEventListener('click', (event) => {
+      if (window.matchMedia('(min-width: 900px)').matches) return;
+      const sheet = $('upNextSheet');
+      if (!sheet.classList.contains('active')) return;
+      const target = event.target as HTMLElement;
+      if (target.closest('#upNextSheet, .player-tab-pills')) return;
+      closePlayerSheet();
+    });
 
     export function filterSongs(){
       renderSongs(state.songs);

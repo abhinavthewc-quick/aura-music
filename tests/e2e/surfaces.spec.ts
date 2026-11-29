@@ -398,7 +398,10 @@ for (const viewport of surfaceViewports) {
       expect(Math.abs(sheet.y + sheet.height - viewport.height)).toBeLessThanOrEqual(1);
     }
     await expect(page.locator('#fullPlayerLyricsContainer')).toContainText(/gamma first line/i);
-    await targets44(page.locator('#upNextCloseBtn, #ytmTabLyricsBtn, #ytmTabRelatedBtn, #ytmTabQueueBtn'));
+    const sheetControls = viewport.width >= 900
+      ? '#upNextCloseBtn, #ytmTabLyricsBtn, #ytmTabRelatedBtn, #ytmTabQueueBtn'
+      : '#ytmTabLyricsBtn, #ytmTabRelatedBtn, #ytmTabQueueBtn';
+    await targets44(page.locator(sheetControls));
     await page.locator('#ytmTabRelatedBtn').click();
     await expect(page.locator('#ytmRelatedPanel')).toBeVisible();
     await expect(page.locator('#ytmLyricsPanel')).toBeHidden();
@@ -411,7 +414,11 @@ for (const viewport of surfaceViewports) {
     await namedVisibleButtons(page);
     await noHorizontalOverflow(page);
     await evidence(page, test.info(), `player-${viewport.width}-computed-layout`, ['#fullPlayerOverlay', '#upNextSheet', '#miniPlayer', '#ytmQueuePanel', '#fullPlayBtn']);
-    await page.locator('#upNextCloseBtn').click();
+    if (viewport.width >= 900) await page.locator('#upNextCloseBtn').click();
+    else {
+      // The phone sheet carries no cross; tapping the player around it dismisses it.
+      await page.mouse.click(viewport.width / 2, 80);
+    }
     await expect(page.locator('#upNextSheet')).toBeHidden();
     await expect(page.locator('#fullPlayerOverlay')).toHaveClass(/active/);
     if (viewport.width < 900) {
