@@ -108,6 +108,7 @@ export function closeTrackMenu(): void {
 $('trackSheetOverlay')?.addEventListener('click', (event) => {
   if (event.target === event.currentTarget) closeTrackMenu();
 });
+$('trackSheetCloseBtn')?.addEventListener('click', closeTrackMenu);
 
 export function shareCurrentTrack(): void {
   const song = state.songs[state.currentIndex];
