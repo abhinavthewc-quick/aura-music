@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advanceContext, capturePlaybackVisit, createPlaybackContext, enqueueContext, previewPlayback, reorderContextUpcoming, setContextShuffle, stepContext, upcomingContextIds } from '../../src/core/playback-context';
+import { advanceContext, capturePlaybackVisit, createPlaybackContext, enqueueContext, MAX_PLAYBACK_HISTORY, previewPlayback, rememberPlaybackVisit, reorderContextUpcoming, setContextShuffle, stepContext, upcomingContextIds } from '../../src/core/playback-context';
 
 test('collection end never leaks; repeat-all wraps only inside its source', () => {
   const context = createPlaybackContext(['gamma','alpha'],{source:'playlist',collectionId:'night'})!;
@@ -80,4 +80,15 @@ test('Up Next projection includes future, queued items and remaining collection 
   expect(projected[0].kind).toBe('history');
   expect(projected[0].visit.anchorId).toBe('a');
   expect(JSON.stringify(context)).toBe(before);
+});
+
+test('all playback paths can append history without exceeding the shared cap', () => {
+  const context = createPlaybackContext(['a'])!;
+  for (let index = 0; index < MAX_PLAYBACK_HISTORY + 7; index++) {
+    context.currentId = `track-${index}`;
+    rememberPlaybackVisit(context);
+  }
+  expect(context.history).toHaveLength(MAX_PLAYBACK_HISTORY);
+  expect(context.history[0].id).toBe('track-7');
+  expect(context.history[context.history.length - 1]?.id).toBe(`track-${MAX_PLAYBACK_HISTORY + 6}`);
 });

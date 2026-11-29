@@ -43,6 +43,7 @@ export interface ContextStep {
 }
 
 export const playbackId = (id: string | number): string => String(id);
+export const MAX_PLAYBACK_HISTORY = 250;
 
 export function uniquePlaybackIds(ids: Array<string | number>): string[] {
   return [...new Set(ids.filter((id) => id !== null && id !== undefined && String(id).trim()).map(playbackId))];
@@ -114,9 +115,11 @@ export function applyPlaybackVisit(context: PlaybackContext,next: PlaybackVisit)
 }
 const applyVisit = applyPlaybackVisit;
 
-function remember(context: PlaybackContext): void {
+export function rememberPlaybackVisit(context: PlaybackContext): void {
   if (context.currentId) context.history.push(visit(context));
-  if (context.history.length > 250) context.history.shift();
+  if (context.history.length > MAX_PLAYBACK_HISTORY) {
+    context.history.splice(0, context.history.length - MAX_PLAYBACK_HISTORY);
+  }
 }
 
 export function enqueueContext(context: PlaybackContext, id: string | number, next = false): void {
@@ -164,14 +167,14 @@ export function advanceContext(
   while (context.future.length) {
     const next = context.future.shift()!;
     if (!available(next.id)) continue;
-    remember(context);
+    rememberPlaybackVisit(context);
     applyVisit(context, next);
     return { id: next.id, ended: false, wrapped: false };
   }
   while (context.queue.length) {
     const id = context.queue.shift()!;
     if (!available(id)) continue;
-    remember(context);
+    rememberPlaybackVisit(context);
     applyVisit(context, { id, cursor: context.cursor, override: true, anchorId:context.playOrder[context.cursor] });
     return { id, ended: false, wrapped: false };
   }
@@ -183,7 +186,7 @@ export function advanceContext(
     cursor = context.playOrder.indexOf(peek.id);
     wrapped ||= peek.wrapped;
     if (!available(peek.id)) continue;
-    remember(context);
+    rememberPlaybackVisit(context);
     applyVisit(context, { id: peek.id, cursor, override: false });
     return { id: peek.id, ended: false, wrapped };
   }

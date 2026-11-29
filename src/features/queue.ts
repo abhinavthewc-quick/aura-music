@@ -2,7 +2,7 @@ import { copyToClipboard, showTrackSheet, toast } from '../core/dom';
 import { $, persistLikedHistory, savedLikeMap, state } from '../core/state';
 import { resolveTrackId, stableTrackRef, trackAvailable } from '../core/track-identity';
 import {
-  advanceContext, applyPlaybackVisit, capturePlaybackVisit, createPlaybackContext, enqueueContext, previewPlayback, reorderContextUpcoming,
+  advanceContext, applyPlaybackVisit, capturePlaybackVisit, createPlaybackContext, enqueueContext, previewPlayback, rememberPlaybackVisit, reorderContextUpcoming,
   setContextShuffle, type PlaybackPreview, type PlaybackReason, type PlaybackSource,
 } from '../core/playback-context';
 import { deleteTrack, openEditModal, playArtistByKey, renderLibrary, restoreLocalFile, toggleFavorite } from './library';
@@ -202,7 +202,7 @@ export function renderUpNext(): void {
 function selectUpcoming(item: QueueItem): void {
   const context = state.playbackContext;
   if (!context || !playable(item.id)) return;
-  context.history.push(capturePlaybackVisit(context));
+  rememberPlaybackVisit(context);
   context.queue = [...item.after.queue];
   context.future = item.after.future.map((visit) => ({...visit}));
   applyPlaybackVisit(context,item.visit);

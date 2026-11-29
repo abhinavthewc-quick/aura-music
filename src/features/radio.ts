@@ -32,6 +32,8 @@ let radioRequest = 0;
 let radioIntent = false;
 let radioPlayPending = false;
 let lastFailureRequest = -1;
+let radioSearchController: AbortController | null = null;
+const RADIO_SEARCH_TIMEOUT_MS = 12_000;
 
 /** Streams and websites must be explicit, credential-free HTTP(S) URLs. Validate
  * before changing any source so invalid input cannot stop currently playing music. */
@@ -73,16 +75,21 @@ export function radioApiUrl(params: Record<string, string>): string {
 }
 
 export async function loadRadioStations(query = 'top'): Promise<void> {
+  radioSearchController?.abort();
+  radioSearchController = null;
   currentRadioQuery = query || 'top';
   const token = ++radioSearchToken, list = $('radioStationList');
   if (!list) return;
+  const controller = new AbortController();
+  radioSearchController = controller;
+  const timeout = setTimeout(() => controller.abort(), RADIO_SEARCH_TIMEOUT_MS);
   list.removeAttribute('role');
   list.innerHTML = stateHTML('loading', 'Finding stations…');
   try {
     const params: Record<string, string> = currentRadioQuery === 'top'
       ? { limit: '30', order: 'votes', reverse: 'true', hidebroken: 'true', is_https: 'true' }
       : { name: currentRadioQuery, limit: '30', order: 'votes', reverse: 'true', hidebroken: 'true', is_https: 'true' };
-    const response = await fetch(radioApiUrl(params), { headers: { Accept: 'application/json' } });
+    const response = await fetch(radioApiUrl(params), { headers: { Accept: 'application/json' }, signal: controller.signal });
     if (!response.ok) throw new Error('Radio directory unavailable');
     const body: unknown = await response.json();
     if (token !== radioSearchToken) return;
@@ -117,6 +124,9 @@ export async function loadRadioStations(query = 'top'): Promise<void> {
     list.innerHTML = navigator.onLine
       ? stateHTML('error', 'Could not load stations', 'The radio directory did not respond. You can enter a direct stream URL below.', 'Try again', 'loadRadioStations(currentRadioQuery)')
       : stateHTML('offline', "You're offline", 'Connect to the internet to listen to live radio.', 'Try again', 'loadRadioStations(currentRadioQuery)');
+  } finally {
+    clearTimeout(timeout);
+    if (radioSearchController === controller) radioSearchController = null;
   }
 }
 

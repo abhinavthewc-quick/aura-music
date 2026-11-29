@@ -73,10 +73,21 @@ export function warmPath(path: string, mode: WarmMode, revision = ''): void {
   try {
     const request = fetch(url, { priority: 'low', keepalive: false } as RequestInit);
     void request.then((response) => {
+      if (!response.ok) {
+        // A failed warm-up is not a successful deduplicated attempt. Allow the
+        // next hover/play intent to retry instead of suppressing it for 1–2 min.
+        if (warmAt.get(key) === now) warmAt.delete(key);
+        return;
+      }
       rememberAudioRevision(path, response.headers.get('x-aura-revision'));
       return response.body?.cancel().catch(() => {});
-    }).catch(() => {});
-  } catch { /* warming can never break playback */ }
+    }).catch(() => {
+      if (warmAt.get(key) === now) warmAt.delete(key);
+    });
+  } catch {
+    if (warmAt.get(key) === now) warmAt.delete(key);
+    /* warming can never break playback */
+  }
 }
 
 /** Warm a track the listener is about to play. Called from hover, focus and
