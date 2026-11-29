@@ -388,6 +388,15 @@ export class ParallelAudioDeck {
       this.useNativeOriginal();
       return;
     }
+    // The original is never a prepared buffer in the general case: the native
+    // element streams it. Asking for it back must return to that stream, not
+    // silently keep the current rendition just because no original buffer
+    // exists in `buffers`. Without this a bass / reverb switch cannot be
+    // undone — the requested sound has no buffer to fall back from.
+    if (this.requested === 'original' && !this.buffers.has('original')) {
+      this.useNativeOriginal();
+      return;
+    }
     const target = this.buffers.has(this.requested) ? this.requested : this.active;
     const buffer = this.buffers.get(target);
     // The original native stream is already available while preparations run.

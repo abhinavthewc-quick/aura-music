@@ -172,24 +172,32 @@ for (const width of [320, 390, 900, 1440]) {
   test(`version selector is visible, keyboard accessible and fits the player at ${width}px`, async ({page}, info) => {
     await page.setViewportSize({width,height:900});
     const evidence = await seedVersions(page);
+    const openSelector = async () => {
+      if (width >= 900) return;
+      const open = await page.locator('#fullVersionControl').evaluate((el) => el.classList.contains('menu-open'));
+      if (!open) await page.locator('#fullSoundModeBtn').click();
+    };
     if (width < 900) {
       await page.locator('#currentTitle').click();
       await expect(page.locator('#fullPlayerOverlay')).toHaveAttribute('aria-hidden', 'false');
     }
     const group = page.locator(width < 900 ? '#fullAudioVersion' : '#miniAudioVersion');
     const selector = group.locator('[data-audio-version="bass-reverb"]');
+    await openSelector();
     await expect(selector).toBeVisible();
     await selector.focus();
     await expect(selector).toBeFocused();
     await selector.press('Space');
     await expect(selector).toHaveAttribute('aria-checked', 'true');
+    await openSelector();
     await selector.press('Home');
     await expect(group.locator('[data-audio-version="original"]')).toBeFocused();
-    await selector.click();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await openSelector();
     const rect = await selector.boundingBox();
     expect(rect!.x).toBeGreaterThanOrEqual(0);
     expect(rect!.x + rect!.width).toBeLessThanOrEqual(width);
+    await selector.click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({path:info.outputPath(`versions-${width}.png`), animations:'disabled'});
     expect(evidence.pageErrors).toEqual([]);
   });

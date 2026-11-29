@@ -924,12 +924,16 @@ body.light-theme #auraLoaderText{color:rgba(25,26,30,.78)}
         <div><div id="fullTitle" class="full-track-title">Track</div><div id="fullArtist" class="full-track-artist">Artist</div></div>
         <button class="like-btn" id="fullLikeBtn" type="button" aria-label="Like current song" aria-pressed="false"><i class="fa-regular fa-heart"></i></button>
       </div>
-      <div class="audio-version-control" id="fullVersionControl" hidden>
-        <div class="audio-version-rail" id="fullAudioVersion" role="radiogroup" aria-label="Song version">
-          <button type="button" class="audio-version-button" role="radio" aria-label="Original" aria-checked="true" tabindex="0" data-audio-version="original"><svg class="audio-version-wave" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 12c3 0 3-5 6-5s3 10 6 10 3-10 6-10 3 5 6 5"/></svg><span>Original</span><span class="sound-ready-dot" aria-hidden="true"></span></button>
-          <button type="button" class="audio-version-button" role="radio" aria-label="Bass boosted" aria-checked="false" tabindex="-1" data-audio-version="bass"><svg class="audio-version-wave" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 12c4 0 3-8 7-8s3 16 7 16 3-8 10-8"/></svg><span>Bass</span><span class="sound-ready-dot" aria-hidden="true"></span></button>
-          <button type="button" class="audio-version-button" role="radio" aria-label="Bass + reverb" aria-checked="false" tabindex="-1" data-audio-version="bass-reverb"><svg class="audio-version-wave" viewBox="0 0 28 24" aria-hidden="true"><path class="sound-echo" d="M2 17c3 0 3-5 6-5s3 10 6 10 3-10 6-10 3 5 6 5"/><path d="M2 8c3 0 3-5 6-5s3 10 6 10 3-10 6-10 3 5 6 5"/></svg><span>Bass + reverb</span><span class="sound-ready-dot" aria-hidden="true"></span></button>
-          <span class="audio-version-marker" aria-hidden="true"></span>
+      <div class="sound-mode" id="fullVersionControl" hidden>
+        <button class="sound-mode-pill" id="fullSoundModeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="fullAudioVersion">
+          <svg class="sound-mode-icon" id="fullSoundModeIcon" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 12c3 0 3-5 6-5s3 10 6 10 3-10 6-10 3 5 6 5"/></svg>
+          <span id="fullSoundModeLabel">Original</span>
+          <span class="sound-mode-arrow" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span>
+        </button>
+        <div class="sound-mode-menu" id="fullAudioVersion" role="radiogroup" aria-label="Song version">
+          <button type="button" class="sound-mode-option" role="radio" aria-label="Original" aria-checked="true" tabindex="0" data-audio-version="original"><svg class="audio-version-wave" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 12c3 0 3-5 6-5s3 10 6 10 3-10 6-10 3 5 6 5"/></svg><span class="sound-mode-name">Original</span><span class="sound-mode-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span><span class="sound-ready-dot" aria-hidden="true"></span></button>
+          <button type="button" class="sound-mode-option" role="radio" aria-label="Bass boosted" aria-checked="false" tabindex="-1" data-audio-version="bass"><svg class="audio-version-wave" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 12c4 0 3-8 7-8s3 16 7 16 3-8 10-8"/></svg><span class="sound-mode-name">Bass</span><span class="sound-mode-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span><span class="sound-ready-dot" aria-hidden="true"></span></button>
+          <button type="button" class="sound-mode-option" role="radio" aria-label="Bass + reverb" aria-checked="false" tabindex="-1" data-audio-version="bass-reverb"><svg class="audio-version-wave" viewBox="0 0 28 24" aria-hidden="true"><path class="sound-echo" d="M2 17c3 0 3-5 6-5s3 10 6 10 3-10 6-10 3 5 6 5"/><path d="M2 8c3 0 3-5 6-5s3 10 6 10 3-10 6-10 3 5 6 5"/></svg><span class="sound-mode-name">Bass + reverb</span><span class="sound-mode-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span><span class="sound-ready-dot" aria-hidden="true"></span></button>
         </div>
         <p id="audioVersionStatus" role="status" aria-live="polite" hidden></p>
       </div>

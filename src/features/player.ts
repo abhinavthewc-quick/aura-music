@@ -598,6 +598,18 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
           button.dataset.loadState = parallelDeck.states[version] || (available ? 'ready' : 'unavailable');
         }
       }
+      // Sound-mode pill mirrors the selected sound on the full player.
+      const fullGroup = $('fullAudioVersion');
+      if (fullGroup) {
+        const selected = audioVersionMessage && parallelDeck.requested !== 'original'
+          ? parallelDeck.requested : state.activeAudioVersion;
+        const label = $('fullSoundModeLabel');
+        if (label) label.textContent = selected === 'bass' ? 'Bass'
+          : selected === 'bass-reverb' ? 'Bass + reverb' : 'Original';
+        const icon = $('fullSoundModeIcon');
+        const sourceWave = fullGroup.querySelector(`[data-audio-version="${selected}"] svg`);
+        if (icon && sourceWave) icon.innerHTML = sourceWave.innerHTML;
+      }
       const status = $('audioVersionStatus');
       if (status) {
         const unavailable = state.preferredAudioVersion !== 'original' && !files[state.preferredAudioVersion];
@@ -676,11 +688,35 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       return true;
     }
 
+    /* Sound-mode dropdown on the full player: pill toggles the menu, choosing a
+       sound closes it, and a click anywhere else or Escape dismisses it. */
+    function setSoundModeOpen(open: boolean): void {
+      const control = $('fullVersionControl'), button = $('fullSoundModeBtn');
+      if (!control || !button) return;
+      control.classList.toggle('menu-open', open);
+      button.setAttribute('aria-expanded', String(open));
+    }
+    $('fullSoundModeBtn')?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const control = $('fullVersionControl');
+      setSoundModeOpen(!control?.classList.contains('menu-open'));
+    });
+    document.addEventListener('click', (event) => {
+      if ($('fullVersionControl')?.contains(event.target as Node)) return;
+      setSoundModeOpen(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') setSoundModeOpen(false);
+    });
+
     for (const id of ['miniAudioVersion', 'fullAudioVersion']) {
       const group = $(id);
       group?.addEventListener('click', (event) => {
         const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-audio-version]');
-        if (button && !button.disabled) selectAudioVersion(button.dataset.audioVersion);
+        if (button && !button.disabled) {
+          selectAudioVersion(button.dataset.audioVersion);
+          if (id === 'fullAudioVersion') setSoundModeOpen(false);
+        }
       });
       group?.addEventListener('keydown', (event: KeyboardEvent) => {
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
@@ -1052,6 +1088,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     // the YouTube IFrame remains alive and keeps playing underneath it.
     $('closeFullPlayerBtn').onclick=()=>{
       $('fullPlayerOverlay').classList.remove('active');
+      setSoundModeOpen(false);
       closeUpNext();
       if(auraYTPlayer){
         try{
