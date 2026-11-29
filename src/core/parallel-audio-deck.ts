@@ -6,6 +6,8 @@ export type VersionSources = Partial<Record<AudioVersion, string[]>>;
 export type VersionLoudness = Partial<Record<AudioVersion, number>>;
 export type VersionLoadState = 'loading' | 'ready' | 'failed';
 export const VERSION_FADE_SECONDS = .12;
+/** How long the first note may wait for the sound the listener chose. */
+export const PREFERRED_HOLD_MS = 900;
 interface Voice { source: AudioBufferSourceNode; gain: GainNode }
 interface Output { context: AudioContext; destination: AudioNode }
 
@@ -39,6 +41,11 @@ export class ParallelAudioDeck {
   private observedContext: AudioContext | null = null;
   private deferred: AudioVersion | null = null;
   private kicked = false;
+  /** The transport is silent while a chosen rendition finishes decoding. */
+  private holding = false;
+  private holdStart = 0;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
+  private rewound = false;
   /** Low-priority warm-ups that a real tap is allowed to pre-empt. */
   private warming = new Map<AudioVersion, AbortController>();
   /** Versions with a download actually in flight (as opposed to merely idle). */
@@ -78,6 +85,9 @@ export class ParallelAudioDeck {
       transport.addEventListener(event, () => { this.activation++; this.stopVoices(); });
     }
     transport.addEventListener('seeked', () => { if (this.enabled && !transport.paused) void this.activate(); });
+    /* Play has been asked for; if the chosen sound is not in memory yet, start
+       the transport silently rather than playing the wrong sound first. */
+    transport.addEventListener('play', () => this.holdForPreferred());
     transport.addEventListener('ratechange', () => {
       this.stopVoices(); if (this.enabled && !transport.paused) void this.activate();
     });
@@ -129,6 +139,14 @@ export class ParallelAudioDeck {
     // is fetched only when a rendition actually needs it (see prepare()).
     this.deferred = preferred !== 'original' && sources[preferred] ? preferred : null;
     this.kicked = false;
+    this.holding = false;
+    this.rewound = false;
+    if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; }
+    // The listener already chose this sound: its bytes can start moving now, so
+    // that pressing play and the first note are the same sound. Waiting for the
+    // 'playing' event instead meant the original had to be audible first.
+    const early = this.deferred;
+    if (early && sources[early]) void this.prepare(early, sources[early] as string[], this.generation, 'low');
     if (this.transport.readyState >= 3 && !this.transport.paused) this.kick();
     this.notify();
   }
@@ -191,6 +209,8 @@ export class ParallelAudioDeck {
 
   select(version: AudioVersion): void {
     if (!this.enabled) return;
+    // Asking for the original must not leave a held play silent.
+    if (version === 'original') this.releaseHold();
     this.requested = version;
     this.activation++;
     // Prepare on first request. Previously only a 'failed' state re-triggered a
@@ -218,6 +238,9 @@ export class ParallelAudioDeck {
   }
 
   private async prepare(version: AudioVersion, urls: string[], generation: number, priority: 'high' | 'low' = 'low', preempt?: AbortSignal): Promise<void> {
+    // One download per sound: load(), the play kick and a background warm-up can
+    // all ask for the same rendition within the same second.
+    if (this.preparing.has(version)) return;
     this.preparing.add(version);
     try {
       await this.prepareSources(version, urls, generation, priority, preempt);
@@ -275,6 +298,7 @@ export class ParallelAudioDeck {
     }
     if (generation !== this.generation) return;
     this.states[version] = 'failed';
+    if (this.requested === version) this.releaseHold();
     const requested = this.requested === version;
     if (requested) this.requested = this.active;
     this.notify(!requested || version === 'original' ? '' : `This sound couldn't load. Keeping ${this.active === 'original' ? 'Original' : 'your current sound'}.`);
@@ -283,7 +307,38 @@ export class ParallelAudioDeck {
 
   private notify(message = ''): void {
     const pending = this.requested !== this.active && this.states[this.requested] === 'loading';
-    this.changed(this.active, message || (pending ? 'Preparing your sound. Music keeps playing…' : ''));
+    const hint = pending ? (this.holding ? 'Starting your sound…' : 'Preparing your sound. Music keeps playing…') : '';
+    this.changed(this.active, message || hint);
+  }
+
+  /** Keep the first note silent while the sound the listener chose decodes.
+   *
+   * Playback is never blocked: the transport starts immediately, so the tap's
+   * autoplay permission is kept and the position advances normally — it is only
+   * muted. The moment the rendition is ready it takes over from the song's own
+   * start. If it takes longer than PREFERRED_HOLD_MS the original simply starts,
+   * which is exactly the old behaviour. */
+  private holdForPreferred(): void {
+    if (!this.enabled || this.engaged || this.holding) return;
+    const version = this.requested;
+    if (version === 'original' || !this.sources[version] || this.buffers.has(version)) return;
+    if (this.states[version] === 'failed' || this.transport.muted) return;
+    this.previousMute = this.transport.muted;
+    this.ownsMute = true;
+    this.holding = true;
+    this.holdStart = this.transport.currentTime;
+    this.transport.muted = true;
+    this.holdTimer = setTimeout(() => this.releaseHold(), PREFERRED_HOLD_MS);
+  }
+
+  /** Undo a hold that never handed off. An engaged deck keeps the mute. */
+  private releaseHold(): void {
+    if (this.holdTimer) { clearTimeout(this.holdTimer); this.holdTimer = null; }
+    if (!this.holding) return;
+    this.holding = false;
+    if (this.engaged) return;
+    this.transport.muted = this.previousMute;
+    this.ownsMute = false;
   }
 
   /**
@@ -354,6 +409,19 @@ export class ParallelAudioDeck {
     try { if (context.state !== 'running') await context.resume(); } catch { return; }
     if (generation !== this.generation || activation !== this.activation || this.transport.paused ||
         this.transport.seeking || context.state !== 'running') return;
+    // Nothing has been heard yet: the hold kept the transport silent while the
+    // chosen sound decoded. Rewind to where play was pressed, so the song starts
+    // with the chosen sound instead of joining it a beat late.
+    if (this.holding && !this.engaged && !this.rewound) {
+      this.rewound = true;
+      if (this.transport.currentTime - this.holdStart > .08) {
+        try { this.transport.currentTime = this.holdStart; } catch { /* not seekable yet */ }
+        // A seek the element refuses must not stall the handoff behind an event
+        // that never comes.
+        setTimeout(() => { if (this.holding && !this.engaged) void this.activate(); }, 150);
+        return;
+      }
+    }
     if (!this.running) {
       this.startTime = context.currentTime;
       this.startOffset = this.transport.currentTime;
@@ -368,6 +436,8 @@ export class ParallelAudioDeck {
       this.transport.muted = true;
     }
     this.engaged = true;
+    // From here the handoff owns the transport's silence, not the hold.
+    this.releaseHold();
     const when = Math.max(context.currentTime, this.startTime);
     // Linear complementary gains avoid boosting correlated versions at the
     // midpoint. Retargeting a fade holds its actual instantaneous gain.
@@ -409,6 +479,7 @@ export class ParallelAudioDeck {
   }
 
   private useNativeOriginal(message = ''): void {
+    this.releaseHold();
     this.stopVoices();
     if (this.ownsMute) this.transport.muted = this.previousMute;
     this.ownsMute = this.engaged = false;
@@ -417,6 +488,7 @@ export class ParallelAudioDeck {
   }
 
   dispose(): void {
+    this.releaseHold();
     this.generation++;
     this.activation++;
     this.enabled = false;
@@ -431,6 +503,7 @@ export class ParallelAudioDeck {
     this.sources = {};
     this.deferred = null;
     this.kicked = false;
+    this.rewound = false;
     for (const controller of this.warming.values()) controller.abort();
     this.warming.clear();
     this.preparing.clear();

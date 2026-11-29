@@ -135,8 +135,14 @@ level within ±0.5 LU of the original, verified on real catalogue material and
 by an automated test that plays a −10 dB rendition through the real output
 chain.
 
-If a requested sound is still loading, the current sound continues until it is
-ready. The newest selection wins, including while paused. Play/Pause, seeks,
+The sound the listener has chosen is the first thing heard. A remembered
+rendition starts its download when the song loads, and if the first note is
+pressed before it is in memory the transport starts silently rather than
+playing the original and swapping it out; the chosen sound fades in from the
+song's own start. That wait is bounded at 900 ms — beyond it the original simply
+plays, which is the pre-existing behaviour. If a requested sound is still
+loading later in a song, the current sound continues until it is ready. The
+newest selection wins, including while paused. Play/Pause, seeks,
 volume, repeat and queue advancement retain the canonical original transport.
 Radio, local files, YouTube and listening rooms retain their existing sources.
 The version lanes share the existing Muffle output filter.

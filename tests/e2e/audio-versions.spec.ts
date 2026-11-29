@@ -19,7 +19,7 @@ const defaultVersions: VersionsFor = (id) => ({
 });
 
 async function seedVersions(page: Page, intercept?: (route: Route) => Promise<unknown>, originalAudio?: Buffer,
-  versionsFor: VersionsFor = defaultVersions) {
+  versionsFor: VersionsFor = defaultVersions, preference?: 'bass' | 'bass-reverb') {
   const evidence = await seedAura(page);
   const audio = silentAudio();
   const requests: string[] = [];
@@ -37,6 +37,11 @@ async function seedVersions(page: Page, intercept?: (route: Route) => Promise<un
       song.audioVersions = byId[id];
     }
   }, versions);
+  if (preference) {
+    // The remembered sound is read when the song loads, so set it before the
+    // first play: this is the "I always listen in Bass" case.
+    await page.evaluate((value) => {(globalThis as any).state.preferredAudioVersion = value;}, preference);
+  }
   await openPlaylist(page);
   await page.locator('[data-play-playlist]').click();
   await expect.poll(() => page.evaluate(() => (globalThis as any).state.audio.readyState)).toBeGreaterThan(0);
@@ -101,6 +106,54 @@ test('missing and failed renditions use Original without losing the remembered p
   await expect(page.locator('#miniAudioVersion [data-audio-version=\"original\"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('#miniAudioVersion [data-audio-version="bass"]')).toBeDisabled();
   expect(await page.evaluate(() => (globalThis as any).state.preferredAudioVersion)).toBe('bass');
+});
+
+test('a remembered sound starts the track instead of the original playing first', async ({page}) => {
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => {release = resolve;});
+  const loud: VersionsFor = (id) => ({
+    bass:{path:`versions/bass/${id}.mp3`, loudness:-14},
+    'bass-reverb':{path:`versions/bass-reverb/${id}.mp3`, loudness:-14},
+  });
+  await page.context().route('**/resolve/versions/**', async () => {await delayed;});
+  const evidence = await seedVersions(page, async route => {
+    if (decodeURIComponent(route.request().url()).includes('versions/bass/')) await delayed;
+    return serveAudio(route);
+  }, undefined, loud, 'bass');
+
+  // While the chosen sound decodes, the transport is running but silent: the
+  // original must not be heard and then swapped out.
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.audio.muted)).toBe(true);
+  expect(await page.evaluate(() => (globalThis as any).state.isPlaying)).toBe(true);
+
+  release();
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.activeAudioVersion)).toBe('bass');
+  // Nothing was heard before the handoff, so the song still starts at its own
+  // beginning rather than a second in.
+  expect(await page.evaluate(() => (globalThis as any).state.audio.currentTime)).toBeLessThan(1);
+  expect(evidence.pageErrors).toEqual([]);
+});
+
+test('a chosen sound that never arrives releases the silence and plays the original', async ({page}) => {
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => {release = resolve;});
+  const loud: VersionsFor = (id) => ({
+    bass:{path:`versions/bass/${id}.mp3`, loudness:-14},
+    'bass-reverb':{path:`versions/bass-reverb/${id}.mp3`, loudness:-14},
+  });
+  await page.context().route('**/resolve/versions/**', async () => {await delayed;});
+  const evidence = await seedVersions(page, async route => {
+    // Only the rendition is held back; the original streams normally.
+    if (decodeURIComponent(route.request().url()).includes('versions/bass/')) await delayed;
+    return serveAudio(route);
+  }, undefined, loud, 'bass');
+
+  // The hold is a bounded wait, not a gate: within a moment the original is
+  // audible again rather than the player sitting in silence.
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.audio.muted), {timeout: 4000}).toBe(false);
+  await expect.poll(() => page.evaluate(() => (globalThis as any).state.audio.currentTime)).toBeGreaterThan(0.05);
+  release();
+  await expect(evidence.pageErrors).toEqual([]);
 });
 
 test('Pause during a pending switch cannot be undone by metadata or an old playback rejection', async ({page}) => {
