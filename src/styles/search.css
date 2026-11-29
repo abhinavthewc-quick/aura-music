@@ -3,7 +3,7 @@
 .home-search { margin-bottom: 18px; }
 /* The field reads as the page's own control, not a toolbar, so it stops
    growing with the desktop column. */
-@media (min-width: 900px) { .home-search .srch-bar-row { max-width: 760px; } }
+@media (min-width: 900px) { .home-search .srch-bar-row { max-width: min(760px, calc(100% - 60px)); } }
 .srch-bar-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 14px; }
 .search-bar { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 52px; padding: 0 12px 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-1); transition: border-color var(--dur-fast); }
 .search-bar:focus-within { border-color: var(--accent); }
