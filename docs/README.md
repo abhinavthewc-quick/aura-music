@@ -44,9 +44,11 @@ The images in `docs/assets/` are captured from the production build with a
 seeded test library:
 
 - `home-desktop.webp` — home, quick access, Aura Picks, artist spotlight
-- `library-desktop.webp` — library group headers and track list
+- `library-desktop.webp` — library group headers and transparent track rows
 - `settings-desktop.webp` — settings dialog
 - `home-mobile.webp` — 390 px mobile layout with the bottom dock
+- `now-playing-desktop.webp` — full-screen player beside the desktop queue panel
+- `now-playing-mobile.webp` — deep-red Now Playing layout with sound-mode dropdown
 
 ## Documentation conventions
 
