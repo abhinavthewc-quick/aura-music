@@ -10,7 +10,7 @@
 .song-item:hover { background: var(--hover); }
 .song-item.active { background: var(--accent-soft); }
 .song-item-play { display: flex; align-items: center; align-self: stretch; flex: 1; min-width: 0; min-height: var(--tap); padding: 10px 0 10px 12px; border: 0; border-radius: var(--radius-xs); appearance: none; background: transparent; color: inherit; text-align: left; }
-.song-info { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; overflow: hidden; }
+.song-info { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; overflow: hidden; border: 0; background: transparent; appearance: none; }
 .song-info img { display: block; width: 48px; height: 48px; flex: 0 0 48px; border-radius: var(--radius-xs); background: var(--surface-2); object-fit: cover; }
 .song-info > div, .song-info > .song-meta { flex: 1; min-width: 0; }
 .song-title { display: block; overflow: hidden; color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
