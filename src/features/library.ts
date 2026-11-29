@@ -1,7 +1,7 @@
 import { artistMergeKey, escapeHtml, stateHTML, toast } from '../core/dom';
 import { artistKey, preferredArtistName } from '../core/artist-names';
 import { DEFAULT_COVER, fetchHfCatalog, getArtistMeta, readArtistsCache } from '../core/catalog';
-import { refreshFavoriteChrome, renderArtistSpotlight, renderAuraPicks, renderQuickAccess } from './home';
+import { refreshFavoriteChrome, renderArtistSpotlight, renderAuraPicks, renderQuickAccess, quickPicksIds } from './home';
 import { filterSongs, loadSong, playSong, refreshTrackMetadata, resetFullPlayerArtToImage, stopAuraYouTube, updatePlayState } from './player';
 import { preparePlaylistTrackEdit } from './playlists';
 import { snapshotTrack, stableTrackRef, trackAvailable, type TrackSnapshot } from '../core/track-identity';
@@ -363,7 +363,7 @@ import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } fr
       const current = state.activeTrack || state.songs[state.currentIndex];
       return `<div class="song-item ${current && stableTrackRef(current) === stableTrackRef(song) ? 'active' : ''}">
         <button class="song-info" type="button" data-play-song-id="${escapeHtml(String(song.id))}" ${typeof artistKey === 'string' ? `data-artist-key="${escapeHtml(artistKey)}"` : ''} aria-label="Play ${title} by ${artist}" ${trackAvailable(song) ? '' : 'disabled'}>
-          <img src="${escapeHtml(song.img || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async"><span><span class="song-title">${title}</span><span class="song-artist">${artist}${song.missing ? ' (file unavailable)' : ''}</span></span>
+          <img src="${escapeHtml(song.img || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async"><span class="song-meta"><span class="song-title">${title}</span><span class="song-artist">${artist}${song.missing ? ' (file unavailable)' : ''}</span></span>
         </button><div class="song-item-actions">
           <button type="button" class="song-item-like ${song.favorite ? 'active' : ''}" data-like-song-id="${escapeHtml(String(song.id))}" aria-label="${song.favorite ? 'Unlike' : 'Like'} ${title}" aria-pressed="${!!song.favorite}"><i class="fa-${song.favorite ? 'solid' : 'regular'} fa-heart" aria-hidden="true"></i></button>
           <button type="button" class="song-item-menu-btn" data-song-menu="${escapeHtml(String(song.id))}" aria-label="More options for ${title}"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
@@ -399,7 +399,21 @@ import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } fr
       // user had touched anything. The preview only ever shows the top of the
       // list, so cap it and let the Library tab own the full set.
       const PREVIEW_LIMIT = 12;
-      const preview = sorted.slice(0, PREVIEW_LIMIT);
+      /* Quick picks already shows the head of the library. Offer the rest of
+         the shelf here in a stable, scattered order so the two rails on Home
+         never list the same twelve tracks. The hash keeps flips of favourite,
+         playback or catalogue refresh from reshuffling the cards under the
+         user's cursor. */
+      const quickIds = quickPicksIds();
+      const others = sorted.filter(song => !quickIds.has(String(song.id)));
+      const hashId = (id: unknown) => {
+        const value = String(id);
+        let hash = 2166136261;
+        for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+        return hash >>> 0;
+      };
+      const pool = others.length ? [...others].sort((a, b) => hashId(a.id) - hashId(b.id)) : sorted;
+      const preview = pool.slice(0, PREVIEW_LIMIT);
       c.innerHTML = preview.map(s => songItemHTML(s, indexById.get(String(s.id)))).join('');
     }
 

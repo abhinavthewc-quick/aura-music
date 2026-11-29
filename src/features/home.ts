@@ -85,6 +85,19 @@ import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './
       if (currentMood === 'favorites') renderQuickPicks();
     }
 
+    /* The ids on screen in Quick picks right now. Home's "From your library"
+       preview uses this to show a different set of tracks instead of repeating
+       the same twelve on the same page. */
+    export function quickPicksIds(): Set<string> {
+      let pool = state.songs.filter((song) => !song.missing);
+      if (currentMood === 'favorites') pool = pool.filter((song) => song.favorite);
+      if (currentMood === 'recent') pool = state.recentlyPlayed.map((recent) => pool.find((song) => String(song.id) === String(recent.id))).filter(Boolean);
+      const pageSize = 12;
+      const totalPages = Math.max(1, Math.ceil(pool.length / pageSize));
+      const page = currentQuickPage >= totalPages ? 0 : currentQuickPage;
+      return new Set(pool.slice(page * pageSize, page * pageSize + pageSize).map((song) => String(song.id)));
+    }
+
     export function renderQuickPicks(page?: number){
       const container = $('ytmQuickGrid');
       if(!container) return;
