@@ -100,10 +100,11 @@ HF_TOKEN=$(hf auth token --quiet) node scripts/build-streams.mjs --limit 20 --co
 It is incremental: a rerun resumes from whatever the index already covers, and
 each batch verifies every object with a HEAD before it rewrites the index.
 
-`.github/workflows/streaming-encode.yml` is a temporary `workflow_dispatch`
-wrapper around that command (secrets `HF_TOKEN` and `HF_BUCKET_ID`) so the
-library can be re-encoded without tying up a laptop; delete it once the
-catalogue is covered.
+The first full pass ran from a temporary `workflow_dispatch` job in CI, which
+encoded all 493 catalogue songs (about 85 minutes at three lanes) and published
+the index after every 20 tracks. That workflow has been removed now that the
+library is covered; new arrivals are picked up by the same command locally, or
+by re-adding a workflow that runs it with `HF_TOKEN` and `HF_BUCKET_ID`.
 
 ## Loudness matching
 

@@ -4,7 +4,7 @@ These guides describe the Aura Music web app, its companion services, and the
 conventions used to keep them working together. They are written for the person
 maintaining this deployment, not for end users.
 
-**Last verified:** 2026-10-31 · live at <https://aura-music-01g.pages.dev>
+**Last verified:** 2026-11-29 · live at <https://aura-music-01g.pages.dev>
 
 ## Read in this order
 
