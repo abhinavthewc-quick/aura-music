@@ -39,7 +39,8 @@ Production (and Preview if used):
 | Variable | Required | Consumed by | Purpose |
 | --- | --- | --- | --- |
 | `GH_TOKEN` | ✅ | `functions/api/admin.ts` | GitHub token with `actions:write`, `secrets:write`, `contents:write` on this repo. Also keys the HMAC fallback sessions. |
-| `GOOGLE_CLIENT_ID` | ✅ | `/api/admin` | Audience check for Google ID tokens. |
+| `GOOGLE_CLIENT_ID` | ✅ | `/api/admin`, `/api/user` | Audience check for Google ID tokens, including cloud-account sign-in. |
+| `USER_SESSION_SECRET` | ✅ for cloud accounts | `/api/user` | High-entropy (>=32 chars) HMAC key for `u1.*` account sessions. Rotating it signs out every cloud account; no default exists in source. |
 | `ADMIN_PASSWORD` | optional | `/api/admin` | Enables the email/password admin login. If unset, only Google sign-in works. |
 | `HF_TOKEN` | for bucket mutations | `/api/admin` | Hugging Face token for rename/delete/cover/manifest actions. |
 | `HF_BUCKET_ID` | for bucket mutations / custom archive | `/api/admin`, `/api/audio` | e.g. `Angelrider/sonora`; must match the client bucket. `/api/audio` uses its public default if unset. |
@@ -56,8 +57,16 @@ Production (and Preview if used):
 | `BOT_SERVICE_TOKEN` | for Discord dispatch | `/api/admin` | Shared secret the Worker presents on `/api/admin`, limited to `search`, `expand`, `dispatch`, `runs`, `runJobs`, and `libraryIds`. Must match the Worker's `AURA_SERVICE_TOKEN`. |
 
 The `VERSION_DB` D1 binding points to `aura-audio-versions`; the existing
-`ARTIST_DB` binding is independent. See [audio processing](audio-processing.md)
-for the schema, manual Mac command and safe Pages configuration updates.
+`ARTIST_DB` binding is independent. Cloud accounts live in the **same** D1
+database (`migrations/004_user_accounts.sql` adds `users`, `user_data` and
+`user_history`) and reuse the `VERSION_DB` binding — no new binding is needed.
+See [audio processing](audio-processing.md) for the schema, manual Mac command
+and safe Pages configuration updates, and [user accounts](user-accounts.md) for
+the account contract.
+
+Without `USER_SESSION_SECRET`, `/api/user` returns 503 and sign-in stays
+device-local. The browser never receives this secret; account tokens are bearer
+credentials in `localStorage`, so treat XSS as a session compromise.
 
 `GH_TOKEN` must not be exposed to the browser. The admin panel never receives
 it: it sends either a Google ID token or a `v1.<exp>.<hmac>` session token, and

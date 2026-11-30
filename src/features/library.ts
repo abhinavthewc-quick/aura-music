@@ -10,6 +10,7 @@ import { refreshSearchIfOpen } from './search';
 import { goTab } from '../ui/nav';
 import { $, getPlayCount, persistLikedHistory, rebuildSongs, recordPlayCount, savedLikeMap, setHfTracks, state, trackKey } from '../core/state';
 import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } from './artist-page';
+import { recordCloudPlay } from '../core/user-sync';
 /* ===== 3006-3012 ===== */
     /* Library Count */
     /* Home sections rebuild a lot of markup; coalesce the many callers
@@ -31,6 +32,7 @@ import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } fr
     export function addToRecent(song){
       if(song){
         recordPlayCount(song.id, trackKey(song));
+        void recordCloudPlay(song);
       }
       state.recentlyPlayed = state.recentlyPlayed.filter(s => s.id !== song.id);
       state.recentlyPlayed.unshift({id:song.id,title:song.title,artist:song.artist,img:song.img});

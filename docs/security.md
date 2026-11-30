@@ -2,7 +2,8 @@
 
 Aura Music is a single-owner personal app, but it still crosses several trust
 boundaries: public CDNs, a public bucket, a browser extension, OAuth identity
-tokens, a GitHub token, a Hugging Face token, and a public real-time room server.
+tokens, a GitHub token, a Hugging Face token, optional cloud accounts in D1, and
+a public real-time room server.
 This document maps what is trusted, what is not, and the known weaknesses.
 
 ## Trust boundaries
@@ -10,8 +11,10 @@ This document maps what is trusted, what is not, and the known weaknesses.
 ```mermaid
 flowchart LR
   U[Browser\nuntrusted input] -->|ID token / session| F[Pages Function]
+  U -->|u1 session / sync payload| F
   F -->|GH_TOKEN| GH[GitHub API]
   F -->|HF_TOKEN| HF[(HF bucket)]
+  F -->|VERSION_DB| D1[(D1 accounts + history)]
   B[Browser] -->|catalogue / public fallback| HF
   B -->|audio stream| A[Pages audio proxy]
   A -->|public archive| HF
@@ -25,8 +28,11 @@ flowchart LR
 | Asset | Where it lives | Protection |
 | --- | --- | --- |
 | Google ID token / session | `localStorage` (`auraSession_v2`) | Client-side; XSS or device access exposes it |
-| Device-local password hash | `localStorage` (`auraLocalAccounts_v1`) | PBKDF2-SHA256, 150k, per-account salt |
+| Device-local password hash | `localStorage` (`auraLocalAccounts_v1`) | PBKDF2-SHA256, 150k, per-account salt (base64) |
+| Cloud account password hash | D1 `users` | PBKDF2-SHA256, 150k, 16-byte salt, hex; never returned to the client |
+| Cloud account session | `localStorage` (`auraUserSession_v1`) | HMAC `u1` bearer token signed with `USER_SESSION_SECRET`, 7 days |
 | Admin session | `localStorage` (same session key) | HMAC `v1` token signed with `GH_TOKEN`, 7 days |
+| `USER_SESSION_SECRET` | Pages env only | Signs cloud sessions; never shipped to the browser or defaulted from source |
 | `GH_TOKEN` | Pages env | Server-side only; never sent to the client |
 | `HF_TOKEN` / `HF_BUCKET_ID` | Pages env + GitHub secrets | Server-side/workflow write access; the bucket id itself is public configuration |
 | `OCI_ACCESS_KEY` / `OCI_SECRET_KEY` | Pages env only | Optional dedicated hot-cache credentials; never shipped to the browser or defaulted from source |
@@ -53,6 +59,29 @@ flowchart LR
 - Registration refuses an existing email; login compares the derived hash.
 - This is a convenience fallback, not a replacement for Google verification.
 
+### Cloud accounts
+
+- Google sign-in calls `/api/user loginGoogle`; the Function verifies the ID
+  token again against Google's JWKS (`functions/lib/google-user-token.ts`)
+  before creating a user or issuing a session. The browser check is not an
+  authorization boundary.
+- Email/password accounts hash in the Worker with PBKDF2-SHA256, 150,000
+  iterations and a 16-byte per-user salt. Verification uses a constant-time
+  comparison. Existing device-local hashes are base64 and are deliberately not
+  imported: the plaintext password from the login form is used to create the
+  cloud hash, so no reset is needed.
+- Sessions are stateless `u1.<userId>.<exp>.<hmac>` HMAC-SHA256 bearer tokens
+  signed with `USER_SESSION_SECRET` (7 days). They live in `localStorage`, so
+  XSS or device access can read them; rotating the secret signs out every cloud
+  account. There is no HttpOnly cookie because the site is static.
+- `/api/user` has a per-isolate 12-attempts/5-minute throttle on login and
+  registration. That is **not** a distributed limit: configure a Cloudflare
+  WAF/rate-limit rule for this route as well. The sync payload is size-capped,
+  rejects prototype-pollution keys and drops unknown fields.
+- Cloud accounts gate personal data only. They do not grant admin access; the
+  admin allow-list remains separate. `deleteAccount` deletes the user, document
+  and history immediately.
+
 ### Admin password
 
 - `ADMIN_PASSWORD` is optional. When set, `/api/admin` accepts
@@ -67,8 +96,10 @@ flowchart LR
 ### Sessions
 
 - Google ID tokens last ~1 h; the site exchanges them for a 7-day signed session
-  via `/api/admin` (admins only).
-- `getSession()` removes expired sessions on read.
+  via `/api/admin` (admins only). Cloud accounts get a separate 7-day `u1`
+  session from `/api/user`.
+- `getSession()` removes expired sessions on read; `getCloudSession()` does the
+  same for cloud sessions.
 - Session tokens are bearer credentials in `localStorage`. Any XSS on the origin
   can read them; there is no HttpOnly cookie because the site is static.
 
@@ -118,6 +149,7 @@ Known limits:
 | `YOUTUBE_COOKIES` | GitHub secret | Sensitive: it can access the YouTube account. Only the upload workflow consumes it. |
 | `OCI_ACCESS_KEY` / `OCI_SECRET_KEY` | Pages server only | Restrict to the dedicated hot-cache bucket; require all configuration, with no source defaults. |
 | `AUDIO_ADMIN_TOKEN` | Pages server only | Use a random bearer token for diagnostics; never a client variable or URL parameter. |
+| `USER_SESSION_SECRET` | Pages server only | Long random value (≥32 chars); rotating it signs out every cloud account. Never ship it to the browser or commit it. |
 | Google client ID | Public | Not a secret; the audience is enforced server-side. |
 
 Do not log secrets. The admin API never returns secret values — only names from
@@ -188,10 +220,14 @@ by probing a live owner's cache or entering a real token into test scripts.
 - The browser calls Hugging Face for the library, radio-browser for stations,
   and Google for sign-in. Those providers see the user’s IP and relevant
   request; Google Fonts and Font Awesome see page loads.
-- Likes, recent plays, playlists, settings, and room names stay in the browser.
-  There is no server-side user database or per-account playlist ACL. Signing out
-  is not a wipe of all local collections; anyone with access to that browser
-  profile or an origin script can read its local data.
+- Likes, recent plays, playlists, settings, and room names stay in the browser
+  for guests and are mirrored to D1 when a cloud account is used. There is no
+  per-account playlist ACL or sharing service; the D1 document is keyed by user
+  id and reachable only with that account's bearer token. Signing out is not a
+  wipe of local collections or D1 data; `deleteAccount` is the explicit wipe.
+  Anyone with access to that browser profile or an origin script can read its
+  local data. Cloud accounts add server-side exposure of email, display name,
+  optional avatar URL, a password hash and listening history.
 - Playlist export intentionally transfers track references, order and metadata.
   Strict imported JSON validation rejects unsupported, oversized and duplicate
   payloads before mutation. Corrupt stored data freezes writes with recovery.
@@ -225,15 +261,18 @@ by probing a live owner's cache or entering a real token into test scripts.
       `functions/api/admin.ts`.
 - [ ] Add a CSP once inline handlers are removed; consider self-hosting static
       fonts/icons and adding SRI to suitable pinned external assets in the meantime.
-- [ ] Add rate limiting to `/api/admin` (Cloudflare WAF/rate-limit rule) because
-      the Function itself has none.
+- [ ] Add rate limiting to `/api/admin` and `/api/user` (Cloudflare WAF/rate-limit
+      rule) because the Functions themselves have no distributed limit.
+- [ ] Set a long random `USER_SESSION_SECRET` and rotate it if account sessions
+      may be compromised; rotating signs out every cloud user.
 - [ ] Keep the HF bucket write token server-side; the read side is public by
       design in this deployment.
 - [ ] Review the custom sealed-box implementation in
       [`lib/sealedBox.ts`](../lib/sealedBox.ts) before changing crypto primitives;
       it exists because the Workers runtime forbids libsodium’s WASM.
-- [ ] If the app becomes multi-user, replace the admin allow-list and shared
-      password model with per-user auth and a real database.
+- [ ] Cloud accounts are per-user now, but the admin allow-list and shared
+      `ADMIN_PASSWORD` model remain intentionally separate; do not grant admin
+      access from a cloud account without an explicit design change.
 
 ## Reporting
 

@@ -71,6 +71,20 @@ there. This guide is ordered by symptom.
 - Create an account first (“New here? Create an account”), then sign in.
 - Registration hashes with PBKDF2; it does not need the network.
 
+### Cloud sync says “unavailable” / changes do not reach another device
+
+- Cloud accounts need `USER_SESSION_SECRET` in Pages env and the
+  `004_user_accounts.sql` migration applied to `aura-audio-versions`. Without
+  either, `/api/user` returns 503 or 401 and the app stays local-only.
+- Sign out and back in to refresh `auraUserSession_v1` after rotating the secret.
+- Local edits are debounced; they also flush when the tab is hidden or the
+  browser reconnects. Check the browser console for a failed `/api/user` call.
+- A 409 conflict is expected when another device changed data first: that device
+  wins by design, and the client applies the server copy. Export playlists
+  before clearing browser data.
+- Sync does not upload audio blobs; imported local files still need **Restore
+  local file** on each device. See [user accounts](user-accounts.md).
+
 ## Catalogue & library
 
 ### Library is empty, or shows “Couldn’t load your library”

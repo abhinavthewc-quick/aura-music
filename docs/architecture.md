@@ -12,9 +12,12 @@ shaped that way.
    the Pages `/api/audio` archive proxy, with direct public HF fallback. The
    optional OCI cache is an acceleration layer, not a separate streaming
    catalogue. YouTube uses the official embedded player.
-2. **Personal data stays in the browser.** Likes, local uploads, queue state,
-   theme and profile names live in `localStorage`/IndexedDB. There is no user
-   table anywhere.
+2. **Personal data works in the browser first, then syncs.** Likes, local
+   uploads, queue state, theme and profile names live in
+   `localStorage`/IndexedDB so the app works offline and without an account.
+   Optional cloud accounts store a copy in D1; after sign-in the server copy is
+   authoritative. There is no user table for the catalogue or for admin access —
+   accounts only gate personal data (see [user accounts](user-accounts.md)).
 3. **Audio bytes live in the bucket; versions are recorded in D1.**
    `manifest.json` adds cleaned metadata keyed by YouTube video ID. The manual
    [Mac worker](audio-processing.md) claims missing renditions, uses aubatch,
@@ -94,6 +97,8 @@ Because module evaluation order is significant (state is built at import time),
 | `google-auth.ts` | Browser-side Google ID-token verification (RS256/JWKS) |
 | `local-auth.ts` | Device-local PBKDF2 email/password accounts |
 | `presence.ts` | Discord presence bridge: `#auraPresence`, `window.auraPresence`, `AuraPresence.getState` |
+| `user-account.ts` | Cloud account session, `/api/user` client, profile/pull/push/history calls |
+| `user-sync.ts` | Cloud-authoritative sync: collect/apply the browser payload, debounced push, conflict pull, play recording |
 | `dom.ts` | Formatting, toast, empty/error state markup, image fallback, YouTube oEmbed metadata |
 
 ### `src/features/`
@@ -127,6 +132,9 @@ Because module evaluation order is significant (state is built at import time),
 | Path | Responsibility |
 | --- | --- |
 | `functions/api/admin.ts` | Authenticated admin API: search, bucket mutations, workflow dispatch, secrets |
+| `functions/api/user.ts` | Cloud accounts: Google/local sign-in, versioned personal-data push/pull, listening history |
+| `functions/lib/user-auth.ts` | Server-only PBKDF2, stateless `u1.*` HMAC sessions, sync payload validation |
+| `functions/lib/google-user-token.ts` | Server-side Google ID-token/JWKS verification for accounts |
 | `functions/api/audio.ts` | GET/HEAD archive streaming, optional environment-only OCI cache, private aggregate status |
 | `functions/lib/ociS3.ts` | RFC 3986 object keys, SigV4 signing, bounded paged listings and cache eviction |
 | `functions/api/bot.ts` | Authenticated bridge to the separate Aura Farmer Worker |
@@ -309,6 +317,7 @@ documented in [presence.md](presence.md); the site-side implementation lives in
 | Endpoint | Host | Purpose |
 | --- | --- | --- |
 | `/api/admin` | Pages Function | authenticated admin actions (no GET) |
+| `/api/user` | Pages Function → D1 (`VERSION_DB`) | cloud accounts, personal-data sync, listening history; no GET |
 | `/api/audio` | Pages Function → optional OCI / HF | public GET/HEAD archive stream; authorized no-store status aggregates |
 | `/api/bot` | Pages Function → separate Worker | authenticated Aura Farmer administration bridge |
 | `/api/rooms` | Pages Function → Worker | create/join room, WebSocket upgrade, share URLs |
@@ -347,6 +356,8 @@ assets. The sidebar logo is a 16 KB 512 px WebP.
 
 | Failure | Behaviour |
 | --- | --- |
+| Cloud account unreachable | Local sign-in/listening continues; toast explains; next successful sync reconciles |
+| Sync push conflict | 409 returns the authoritative server document; client pulls and applies it |
 | Catalogue unreachable, no cache | Skeleton → error state with **Try again** → retry action |
 | Catalogue unreachable, cache exists | Cached tracks remain; toast explains |
 | Broken cover | Capture-phase error listener swaps in the vinyl placeholder |
@@ -370,7 +381,8 @@ assets. The sidebar logo is a 16 KB 512 px WebP.
 | Pure playback context | Collection identity/order/history are independent of whether audio uses HTML audio or a YouTube iframe. |
 | File export rather than fake sharing ACLs | Local playlists can be transferred without inventing a server-side user/storage service. |
 | Quarantine experiments | Incomplete recommendation clients/endpoints cannot accidentally bundle or deploy with the listener app. |
-| Bucket + manifest instead of a DB | Cheap, simple, and the upload pipeline already produces files; metadata is keyed by video id. |
+| Bucket + manifest instead of a catalogue DB | Cheap, simple, and the upload pipeline already produces files; metadata is keyed by video id. Personal data does have a D1 store for accounts. |
+| Cloud-authoritative accounts | One versioned payload per user plus append-only history is enough for sync/stats; a stale client pulls instead of overwriting. Browser cache keeps offline use. |
 | GitHub Actions for ingestion | Downloading/tagging is batch work with ffmpeg/yt-dlp, not something a Pages Function can do. |
 | Separate rooms Worker | Cloudflare does not allow a Durable Object in a Pages project. |
 | Web Audio for rooms | `<audio>` updates in ~33 ms steps and hides output latency; `AudioContext` allows scheduled starts and rate nudges. |

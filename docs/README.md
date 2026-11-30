@@ -24,6 +24,7 @@ maintaining this deployment, not for end users.
 | 12 | [Troubleshooting](troubleshooting.md) | Why is X broken, and what should I check first? |
 | 13 | [Contributing](contributing.md) | What is the definition of done for a change? |
 | 14 | [Preprocessed versions](audio-versions.md) | How do the bass renditions and the AAC streaming encodes get made, published and matched in loudness? |
+| 15 | [User accounts](user-accounts.md) | How do cloud accounts, cross-device sync and listening history work, and what replaces the old browser-only model? |
 
 ## Other sources of truth
 
@@ -33,6 +34,7 @@ maintaining this deployment, not for end users.
 | [../premid/README.md](../premid/README.md) | Building, testing and publishing the PreMiD activity |
 | [../YOUTUBE_SEARCH_IMPL_GUIDE.md](../YOUTUBE_SEARCH_IMPL_GUIDE.md) | YouTube InnerTube research notes used by the admin search endpoint |
 | [../functions/api/admin.ts](../functions/api/admin.ts) | The admin API implementation (authoritative over the summary docs) |
+| [../functions/api/user.ts](../functions/api/user.ts) | The cloud-account API implementation (authoritative over the summary docs) |
 | [../src/rooms/protocol.ts](../src/rooms/protocol.ts) | Room message/state contract |
 | [../rooms-worker/src/room.ts](../rooms-worker/src/room.ts) | Durable Object plumbing |
 | [../src/core/config.ts](../src/core/config.ts) | Site-wide constants |

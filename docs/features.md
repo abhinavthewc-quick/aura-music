@@ -9,17 +9,33 @@ work that cannot be completed by a source-only change.
 
 | Flow | Behaviour |
 | --- | --- |
-| Google sign-in | Google Identity Services button/One Tap. The ID token is verified in the browser (RS256 against Google's JWKS) and again by `/api/admin` for admin actions. Any Google account can enter. |
+| Google sign-in | Google Identity Services button/One Tap. The ID token is verified in the browser (RS256 against Google's JWKS), again by `/api/admin` for admin actions and again by `/api/user` when provisioning a cloud account. Any Google account can enter. |
 | First entry | The user picks a username (3–20 characters, letters/numbers/space/`_`/`-`). It is stored per email in `auraProfiles_v1` and becomes the profile name on this device. |
-| Email + password fallback | Device-local accounts only. PBKDF2-SHA256, 150k iterations, random 16-byte salt; only the hash is stored (`auraLocalAccounts_v1`). Works offline and when Google is unavailable. |
-| Session | `auraSession_v2` stores email/name/picture, expiry and token. Google sessions are extended to 7 days via `/api/admin`’s exchange action; the raw ID token remains valid ~1 hour. |
+| Email + password fallback | Device-local PBKDF2-SHA256 accounts (150k iterations, random 16-byte salt, base64 hash in `auraLocalAccounts_v1`) still work offline. Signing in also provisions a cloud account with a server-side hex PBKDF2 hash, reusing the plaintext password from the form. |
+| Session | `auraSession_v2` gates the UI/admin as before. Cloud accounts add `auraUserSession_v1`, a 7-day `u1.*` HMAC token from `/api/user`. |
 | Profile popover | Shows name, avatar (or initial), first/last sign-in, track and favourite counts, theme toggle and “change name”. |
-| Sign out | Clears the display name and session, disables Google auto-select, shows a 1.5 s logout animation, then reloads. |
-| Admin gate | A separate allow-list (`ADMIN_EMAILS` in `src/core/config.ts`, mirrored in `functions/api/admin.ts`). Signing into the site does **not** grant admin API access unless the email is on that list. |
+| Sign out | Clears the display name, both sessions and cloud sync state; disables Google auto-select, shows a 1.5 s logout animation, then reloads. Nothing is deleted from D1. |
+| Admin gate | A separate allow-list (`ADMIN_EMAILS` in `src/core/config.ts`, mirrored in `functions/api/admin.ts`). Signing into the site — or having a cloud account — does **not** grant admin API access unless the email is on that list. |
 
-**Privacy:** no account data is sent to an Aura backend. Sessions and profiles
-live in this browser only. The admin API sees Google tokens to verify them but
-does not store them.
+**Privacy:** guest sessions and profiles stay in the browser only. Signing into
+a cloud account sends the email, display name, avatar URL, password hash (or
+Google `sub`) and synced personal data to the owner's D1 database; no ID token
+or raw password is stored. See [user accounts](user-accounts.md).
+
+## Cloud sync & listening history
+
+| Flow | Behaviour |
+| --- | --- |
+| First sign-in | The browser's existing playlists, likes, settings, recent plays, added-track metadata, play counts and preferences are uploaded as a version-1 payload. This is the only local-to-cloud migration. |
+| Later sign-ins | The server document is pulled and applied with the same strict parsers used locally; the library and playlist surfaces refresh without restarting audio. |
+| Local changes | Debounced push on synced storage keys, page hide and reconnection. A stale revision returns a conflict and the client applies the authoritative server copy. |
+| Offline | All account calls fail soft; the local cache keeps working and reconciles on the next successful sync. |
+| History | Every play appends a bounded history row; `/api/user` derives play counts from it for cross-device stats. |
+| Deletion | `deleteAccount` removes the user row, synced document and history immediately. Export playlists first if needed. |
+
+Cloud accounts are optional: there is no public profile, following or playlist
+sharing. A change made on another device may need a reload before in-memory
+settings are fully reflected.
 
 ## Home
 

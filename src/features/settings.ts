@@ -4,6 +4,7 @@ import {
   setProfileUsername, setSession,
 } from '../core/session';
 import { $, state } from '../core/state';
+import { clearCloudSession } from '../core/user-account';
 /* ===== 4216-4287 ===== */
     export function resetApp() {
         if(confirm("Delete all added tracks and reset?")) {
@@ -20,6 +21,7 @@ import { $, state } from '../core/state';
       setTimeout(() => {
         localStorage.removeItem('auraUserName');
         clearSession();
+        clearCloudSession();
         try{ (window as any).google?.accounts?.id?.disableAutoSelect?.(); }catch(e){}
         location.reload();
       }, 1500);

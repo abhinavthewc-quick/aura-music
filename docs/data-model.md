@@ -163,6 +163,8 @@ The manifest is cached for 30 s in the admin Function and in the browser’s
 | Key | Written by | Shape / purpose |
 | --- | --- | --- |
 | `auraSession_v2` | `session.ts`, login | `{email, name, picture, exp, token}`; token is a Google ID token or `v1.<exp>.<hmac>` admin session |
+| `auraUserSession_v1` | `user-account.ts` | `{userId, email, displayName, picture, token, exp}`; `token` is a 7-day `u1.<userId>.<exp>.<hmac>` cloud-account bearer credential |
+| `auraUserSync_v1` | `user-sync.ts` | `{revision, syncedAt, hash}` cache of the last applied cloud document; `hash` detects local edits for debounced push |
 | `auraProfiles_v1` | `session.ts` | `{ [email]: username }` |
 | `auraLocalAccounts_v1` | `local-auth.ts` | `{ [email]: { salt, hash, createdAt } }` (PBKDF2-SHA256, 150k) |
 | `auraUserName` | login/settings | display name |
@@ -415,6 +417,26 @@ verify a deployed Worker, authentication or multi-device clock/audio behavior.
 It persists across admin reloads; the server independently dedupes against the
 bucket at dispatch time, so a stale queue cannot upload the same video twice.
 
+## Cloud account data
+
+Optional cloud accounts live in the existing `aura-audio-versions` D1 database
+(`VERSION_DB`); the schema is `migrations/004_user_accounts.sql`. The full
+contract is [user-accounts.md](user-accounts.md).
+
+| D1 table | Shape |
+| --- | --- |
+| `users` | `id` `usr_<32 hex>`, unique `email` (case-insensitive), `display_name`, `picture`, unique `google_sub`, `password_salt`/`password_hash` (hex PBKDF2-SHA256, 150k, 16-byte salt), `created_at`, `updated_at`, `last_login_at`. At least one of `google_sub` or `password_hash` is present. |
+| `user_data` | `user_id`, `revision`, `payload` (version-1 JSON document), `updated_at`. |
+| `user_history` | `id`, `user_id`, `track_ref`, `snapshot` (title/artist/img/videoId/url), `played_at`; capped at 5,000 rows per user. |
+
+The version-1 payload mirrors browser data without audio blobs or credentials:
+`playlists` (the version-2 `PlaylistStore`), `likes`, `recentlyPlayed`,
+`addedTracks`, `settings`, `playCounts`, `audioVersion`, `ambientEffect`,
+`sidebarCollapsed`, `profiles`, `userName`. Unknown keys are dropped; arrays and
+payload size are capped server-side. `push` requires the client's current
+`revision` and increments it; a mismatch returns 409 with the authoritative
+server document. Play counts are derived from `user_history`, not stored twice.
+
 ## Backward-compatibility rules
 
 1. **Never change a key’s meaning without a version bump** (`*_v2`, …) and a
@@ -427,3 +449,6 @@ bucket at dispatch time, so a stale queue cannot upload the same video twice.
    unknown keys and fall back to filename parsing.
 5. The presence schema can add fields; bump `v` only when an existing field
    changes meaning, and update the PreMiD activity in the same change.
+6. The cloud sync envelope is versioned (`version: 1`). Additive keys are safe;
+   changing an existing key's meaning requires a new envelope version, a D1
+   migration and a matching client update in `user-sync.ts`.

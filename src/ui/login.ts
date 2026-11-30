@@ -8,7 +8,13 @@ import { loginLocalAccount, normEmail, registerLocalAccount } from '../core/loca
 import { toast } from '../core/dom';
 import { updateProfilePopup } from '../features/settings';
 import { $ } from '../core/state';
+import { cloudLoginGoogle, cloudLoginLocal, cloudRegister } from '../core/user-account';
 /* ===== 4706-4725 ===== */
+
+    /* Cloud accounts are provisioned here, at the only place both sign-in flows
+       converge. The site session still gates the UI; the cloud session is separate
+       and optional, so an account outage never blocks local listening. The sync
+       engine itself lives in the app chunk (see app.ts) to keep guest boots lean. */
 
     /* Merged home greeting (desktop hero) + welcome screen v2 */
     (function(){
@@ -114,6 +120,8 @@ import { $ } from '../core/state';
           const swapped = await exchangeGoogleToken(credential);
           if (swapped) { token = swapped.token; exp = swapped.exp; }
         }
+        try { await cloudLoginGoogle(credential); }
+        catch(e){ toast('Signed in locally — cloud sync unavailable: ' + (((e as Error).message)||'try again later'), 'triangle-exclamation'); }
         enterWithProfile({ ...p, exp }, token);
       }catch(err){
         toast('Sign-in failed — ' + (((err as Error).message)||'please try again'), 'triangle-exclamation');
@@ -190,6 +198,20 @@ import { $ } from '../core/state';
           try{
             if(!await loginLocalAccount(email, pw)){ setAuthErr('Wrong password for this account.'); return; }
           }catch(e){ setAuthErr((e as Error).message); return; }
+        }
+        /* Lift the device-local account into the cloud using the password the
+           form already has; the old base64 PBKDF2 hash is deliberately not
+           imported. A cloud outage must not undo a successful local login. */
+        const localPart = (email.split('@')[0] || 'Listener').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 20);
+        const cloudName = localPart.length >= 3 ? localPart : 'Listener';
+        try{
+          if(authMode === 'register') await cloudRegister(email, pw, cloudName);
+          else{
+            try{ await cloudLoginLocal(email, pw); }
+            catch{ await cloudRegister(email, pw, cloudName); }
+          }
+        }catch(e){
+          toast('Signed in locally — cloud sync unavailable: ' + (((e as Error).message)||'try again later'), 'triangle-exclamation');
         }
         const pwEl = $('authPasswordInput') as HTMLInputElement;
         const pw2El = $('authPassword2Input') as HTMLInputElement;

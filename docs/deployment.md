@@ -43,6 +43,22 @@ All Pages environment variables are listed in
 [configuration](configuration.md#2-cloudflare-pages-environment). They are
 server-side; never put them in `src/core/config.ts`.
 
+### Cloud-account database
+
+`functions/api/user.ts` reuses the `VERSION_DB` binding on the existing
+`aura-audio-versions` D1 database. Apply the new migration once before enabling
+cloud sign-in:
+
+```bash
+npx wrangler d1 migrations apply aura-audio-versions --remote
+```
+
+`migrations/004_user_accounts.sql` creates `users`, `user_data` and
+`user_history` with `IF NOT EXISTS`, so re-applying is safe. Set
+`USER_SESSION_SECRET` to a long random value in Production and Preview before
+the endpoint can issue sessions; rotating it signs out every cloud account.
+See [user accounts](user-accounts.md) for the full contract.
+
 ### Manual deploy
 
 If you deploy from a laptop instead of Git integration:
@@ -183,13 +199,15 @@ Required secrets: `HF_TOKEN`, `HF_BUCKET_ID`.
 ### Secret rotation
 
 - Change `GH_TOKEN`, `GOOGLE_CLIENT_ID`, `ADMIN_PASSWORD`, `HF_TOKEN`,
-  `HF_BUCKET_ID` or `ROOMS_WORKER_URL` in Pages → Settings → Environment
+  `HF_BUCKET_ID`, `USER_SESSION_SECRET` or `ROOMS_WORKER_URL` in Pages → Settings → Environment
   variables, then trigger a new deployment (env changes apply to new builds).
 - `YOUTUBE_COOKIES` can be rotated from the admin panel’s Settings tab; it writes
   the encrypted secret through GitHub’s public key.
 - Revoke the old tokens at the provider after rotating. Admin fallback sessions
   are HMAC-signed with `GH_TOKEN`, so rotating `GH_TOKEN` invalidates existing
-  password sessions (users sign in again).
+  password sessions (users sign in again). Cloud account sessions are HMAC-signed
+  with `USER_SESSION_SECRET`; rotating it signs out every cloud account, which
+  keeps the browser cache intact but requires a new sign-in to sync again.
 
 ## 4. PreMiD activity
 

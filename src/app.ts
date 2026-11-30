@@ -10,6 +10,11 @@ import { hydrateLocalTracks, renderLibrary, renderRecent, renderSongs, updateLib
 import { auraYTPlayer, auraYTVideoId, lastPlayRequestAt, loadSong } from './features/player';
 import { updateProfilePopup } from './features/settings';
 import { $, setHfTracks, state } from './core/state';
+import { installUserSync } from './core/user-sync';
+
+/* Cloud sync belongs to the app interior: guests never download or evaluate the
+   sync engine, playlist parser or shared state on the sign-in screen. */
+installUserSync();
 
 /* Feature modules with import-time side effects (inline handlers, player bar,
    presence). They follow the core imports so the module graph evaluates in the

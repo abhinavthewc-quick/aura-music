@@ -42,6 +42,7 @@ Then manually verify the flows you touched. At minimum:
 | Rooms | create/join in two tabs, transport, queue/chat, leave/grace |
 | Admin | gate, one dispatch, run status, library actions |
 | Presence | `#auraPresence` data + activity card + deep link |
+| Cloud accounts | register/login Google + local, first sign-in upload, second-device pull, conflict 409, sign out, delete account |
 
 For rooms also run:
 
@@ -72,8 +73,8 @@ node rooms-worker/test/e2e.mjs ws://localhost:8799
    use the shared tokens (`--radius-*`, `--ease-out`, `--dur`, `--focus-ring`,
    `--skeleton`) instead of new magic values.
 9. **No core contract changes** to the bucket layout, manifest shape, presence
-   fields, admin API actions or room protocol without a migration and a doc
-   update.
+   fields, admin API actions, room protocol or cloud sync envelope without a
+   migration and a doc update.
 
 ## Commit & branch
 
@@ -98,6 +99,7 @@ node rooms-worker/test/e2e.mjs ws://localhost:8799
 | an admin action/env/limit | [admin-api](admin-api.md), [deployment](deployment.md) |
 | auth/secrets/XSS handling | [security](security.md) |
 | a new failure mode | [troubleshooting](troubleshooting.md) |
+| cloud accounts, sync or history | [user accounts](user-accounts.md), [data model](data-model.md), [security](security.md), [configuration](configuration.md) |
 
 ## Pull request checklist
 

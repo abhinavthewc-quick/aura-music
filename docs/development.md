@@ -48,28 +48,32 @@ bugs — no `console.log`/`debugger`, typed buttons, image `alt`, unique ids,
 ```mermaid
 flowchart LR
   Browser -->|:5173| Vite
-  Vite -->|/api/admin proxy| Pages[Deployed Pages Function]
+  Vite -->|/api/admin, /api/user proxy| Pages[Deployed Pages Function]
   Vite -->|/api/rooms proxy :8799| Worker[wrangler dev\nrooms-worker]
   Browser -->|direct| HF[(HF bucket)]
   Browser -->|direct| Providers[search/radio providers]
 ```
 
-### Admin locally
+### Admin and accounts locally
 
-`/api/admin` is proxied to `https://aura-music-01g.pages.dev` by
-`vite.config.js`, so local admin testing uses the deployed Function and its
-secrets. That means a local change to `functions/api/admin.ts` is **not** used
-until you run the Function locally:
+`/api/admin` and `/api/user` are proxied to
+`https://aura-music-01g.pages.dev` by `vite.config.js`, so local admin and
+cloud-account testing use the deployed Function and its secrets. That means a
+local change to `functions/api/admin.ts` or `functions/api/user.ts` is **not**
+used until you run the Function locally:
 
 ```bash
 npm run build
 npx wrangler pages dev dist \
   --compatibility-date 2025-09-01 \
-  --binding GH_TOKEN=... GOOGLE_CLIENT_ID=... ADMIN_PASSWORD=... HF_TOKEN=... HF_BUCKET_ID=...
+  --binding GH_TOKEN=... GOOGLE_CLIENT_ID=... ADMIN_PASSWORD=... HF_TOKEN=... HF_BUCKET_ID=... \
+  --binding USER_SESSION_SECRET=...
 ```
 
 Point the Vite proxy at that local server if you do (edit the proxy target, or
-test the admin page through the wrangler server).
+test the admin page through the wrangler server). For account work also bind
+`VERSION_DB` to a local D1 database with `migrations/004_user_accounts.sql`
+applied; see [deployment](deployment.md#cloud-account-database).
 
 ### Rooms locally
 
@@ -164,7 +168,10 @@ Playwright tests seed an isolated local catalogue/profile and use local fixtures
 not the owner's production catalogue or accounts. Audio security tests substitute
 all fetches and use explicit fake credentials; they cover disabled/partial OCI
 env, status authorization, URI-key signing, ranges/HEAD, bounded uploads, sanitized
-errors, pagination and failed-capacity behavior. Do not inject real keys or
+errors, pagination and failed-capacity behavior. The account suites
+(`tests/unit/user-auth.spec.ts`, `tests/unit/user-api.spec.ts`) apply
+`migrations/004_user_accounts.sql` to an in-memory SQLite database and call
+`/api/user` directly with fake secrets. Do not inject real keys, passwords or
 live endpoints into test fixtures.
 
 Run the full frontend suite once at a time: its managed development server uses
@@ -271,6 +278,8 @@ code should prefer `addEventListener` inside a module.
 - Add new persisted keys with a version suffix (`*_v1`) and document them in
   [data-model](data-model.md).
 - Never rename/remove a key without a migration; users keep local data forever.
+  New cloud fields belong in the versioned sync envelope (`user-sync.ts`) plus a
+  D1 migration, not in a new top-level localStorage key.
 - `trackKey()` is catalogue dedupe/migration, not playlist identity. Persist
   durable video/id references with snapshots, and preserve unresolved entries.
 - Every collection selection must establish a playback context. Engine-specific

@@ -22,10 +22,11 @@
 ## What it is
 
 Aura Music is a single-page music app built with plain TypeScript and Vite. It
-does not own a database of users or a streaming service: the library is a
-public [Hugging Face storage bucket](https://huggingface.co/buckets/Angelrider/sonora)
-maintained by a small admin pipeline, and everything personal (likes, playlists,
-queue, settings) stays in your browser.
+does not run a streaming service: the library is a public
+[Hugging Face storage bucket](https://huggingface.co/buckets/Angelrider/sonora)
+maintained by a small admin pipeline. Personal data starts in your browser, and
+optional cloud accounts can back it up to the project's D1 database for
+cross-device sync and listening history. Guest use still works with no account.
 
 - **Your library** — tracks and cover art streamed from the bucket, with album,
   year and duration metadata from `manifest.json`.
@@ -37,6 +38,9 @@ queue, settings) stays in your browser.
 - **Local audio** — import device files into IndexedDB with filename-based
   title/artist metadata; Restore reconnects a missing blob without losing its
   playlist identity. This is personal audio, not shared-catalogue acquisition.
+- **Cloud accounts** — optional Google or email/password accounts stored in D1,
+  with cloud-authoritative cross-device sync of playlists, likes, settings and
+  listening history. See [user accounts](docs/user-accounts.md).
 - **Playlists** — ordered local collections with scoped transport, missing-track
   recovery, pointer/keyboard reorder, and versioned JSON export/import. Sharing
   transfers an importable file, not a misleading public/private cloud link.
@@ -94,6 +98,7 @@ queue, settings) stays in your browser.
 | Library storage | Hugging Face storage bucket |
 | Upload pipeline | GitHub Actions, `yt-dlp`, ffmpeg, `mutagen`, `huggingface_hub` |
 | Auth | Google Identity Services + local PBKDF2 fallback |
+| User database | Cloudflare D1 (`aura-audio-versions`, `VERSION_DB`) |
 | Audio | HTMLAudioElement Range streaming, Web Audio crossfade deck, loudness Web Worker |
 | Presence | PreMiD v2 activity (Discord OAuth `activities.write`) |
 
@@ -137,15 +142,16 @@ aura-music/
 │   ├── main.ts           # app entry
 │   ├── app.ts            # boot, catalogue, global error/online states
 │   ├── expose.ts         # exposes inline-handler functions on globalThis
-│   ├── core/             # config, state, catalogue, auth, presence, DOM utils
+│   ├── core/             # config, state, catalogue, auth, cloud accounts, presence, DOM utils
 │   ├── features/         # player, queue, library, search, radio, home, ambience…
 │   ├── ui/               # orb, login, navigation, mini player, a11y
 │   ├── workers/          # loudness measurement/matching Web Worker
 │   ├── rooms/            # room client, referee, sync, Web Audio engine
 │   ├── admin/            # admin panel logic
 │   └── styles/           # inlined critical + app-chunk CSS, one cascade order
-├── functions/api/        # Pages: /api/admin, /api/audio, /api/bot, /api/rooms
-├── functions/lib/        # server-only OCI signing/cache helpers
+├── functions/api/        # Pages: /api/admin, /api/audio, /api/bot, /api/rooms, /api/user
+├── functions/lib/        # server-only OCI signing/cache + account auth helpers
+├── migrations/           # D1 schemas, incl. 004_user_accounts.sql
 ├── lib/                  # sealed-box helper for GitHub secret encryption
 ├── rooms-worker/         # Cloudflare Worker + Durable Object for rooms
 ├── scripts/              # manifest/tagging Python + project lint
@@ -176,12 +182,16 @@ Start at the [documentation index](docs/README.md).
 | [Remediation](docs/remediation.md) | review the scoped playback/playlist/design changes, verification gate, and remaining owner infrastructure actions |
 | [Troubleshooting](docs/troubleshooting.md) | diagnose a broken deploy, playback or room |
 | [Contributing](docs/contributing.md) | make a safe change and ship it |
+| [User accounts](docs/user-accounts.md) | enable cloud accounts, cloud-authoritative sync and listening history |
 
 ## Deployment at a glance
 
 - **Site** — build with `npm run build`, publish `dist/` on Cloudflare Pages;
-  `functions/` supplies the archive, admin, bot and rooms endpoints. Experimental
-  Telepathy endpoints are deliberately outside that deployment directory.
+  `functions/` supplies the archive, admin, bot, rooms and account endpoints.
+  Experimental Telepathy endpoints are deliberately outside that deployment directory.
+- **Accounts** — apply `migrations/004_user_accounts.sql` to `aura-audio-versions`
+  and set `USER_SESSION_SECRET` before cloud sign-in works; see
+  [user accounts](docs/user-accounts.md).
 - **Rooms** — deploy `rooms-worker/` with Wrangler, then point the Pages
   environment variable `ROOMS_WORKER_URL` at it.
 - **Uploads** — the admin panel dispatches the `upload-music.yml` GitHub Action,
@@ -206,10 +216,11 @@ Captured from the current production build with a seeded test library.
 
 ## Project status
 
-This is a personal project, not a multi-tenant product. There is no user
-database: a Google (or local) sign-in only gates the local profile and the
-admin allow-list. The library bucket and the Pages deployment are configured
-for one owner; a fork needs its own bucket, Google client ID, Pages env vars and
+This is a personal project, not a multi-tenant product. Optional cloud accounts
+store personal data in the owner's D1 database; signing in does not grant admin
+access, which remains a separate allow-list. The library bucket and the Pages
+deployment are configured for one owner; a fork needs its own bucket, Google
+client ID, D1 migration, Pages env vars (including `USER_SESSION_SECRET`) and
 worker URL. An application-wide license is not declared; bundled third-party
 code and the project-local design skill retain their own notices. The unused
 React wrapper was removed, and the licensed vanilla loader renderer is no longer
