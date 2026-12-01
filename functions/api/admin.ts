@@ -196,7 +196,6 @@ async function hfManifest(env: Env): Promise<ManifestData> {
     return manifestMem ? manifestMem.data : { v: 1, tracks: {}, artists: {} };
   }
 }
-function invalidateManifest(): void { manifestMem = null; }
 
 /* UTF-8-safe base64 for GitHub Contents API staging (btoa wants binary). */
 function toB64Utf8(s: string): string {

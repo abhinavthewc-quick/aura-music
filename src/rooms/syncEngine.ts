@@ -48,8 +48,6 @@ export interface SyncTarget {
 
 /** Rate used to drift back into alignment. ~2% is inaudible for short bursts. */
 const NUDGE_RATE = 0.02;
-/** Beyond this a nudge cannot catch up in reasonable time — seek instead. */
-const NUDGE_MAX_MS = DRIFT_HARD_MS;
 /** How long past the agreed moment a device may still be holding its own
  * scheduled start before the engine gives up on it. */
 const PENDING_START_GRACE_MS = 6000;

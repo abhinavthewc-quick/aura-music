@@ -104,9 +104,7 @@ import { state } from '../core/state';
   const edgeHost = $('miniEdgeProgress');
   const edgeFill = $('miniEdgeFill');
   let edgeDragActive = false;
-  let miniProgressPct = 0;
   function applyMiniProgress(pct, animate=true){
-    miniProgressPct = pct;
     if(miniProgressFill && miniProgressTrack){
       miniProgressFill.style.transition = animate ? 'transform .1s linear' : 'none';
       miniProgressFill.style.transform = `scaleX(${pct / 100})`;

@@ -192,9 +192,10 @@ OCI acceleration is optional, not authentication for listening.
   dedicated least-privilege bucket, storage-budget alerts, and infrastructure
   enforcement when a hard global limit is required.
 
-The deterministic [audio security tests](../tests/unit/audio-security.spec.ts)
-use fake credentials and replace every fetch; do not validate this implementation
-by probing a live owner's cache or entering a real token into test scripts.
+The deterministic [audio edge-cache tests](../tests/unit/audio-edge-cache.spec.ts)
+and [streaming index tests](../tests/unit/stream-index.spec.ts) replace every
+fetch with fixtures; do not validate this implementation by probing a live
+owner's cache or entering a real token into test scripts.
 
 ## Room security
 

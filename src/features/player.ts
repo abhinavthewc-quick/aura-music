@@ -2,7 +2,7 @@ import { auraMasterCtx, effectCtx, ensureMusicOutput } from './ambience';
 import { fmt, toast } from '../core/dom';
 import { addToRecent, renderSongs, updateLibCount, updateLibNowPlaying } from './library';
 import { closeUpNext, playNext, playPrevious, renderUpNext } from './queue';
-import { currentRadioStation, escapeHtml, radioAudio, resumeRadioAfterForeground, setupRadioMediaSession, stopRadio, updateRadioPlayerUI } from './radio';
+import { currentRadioStation, escapeHtml, radioAudio, resumeRadioAfterForeground, setupRadioMediaSession, stopRadio } from './radio';
 import { auraSettings } from './settings';
 import { roomModeActive } from '../rooms/roomFlag';
 import { $, persistLikedHistory, savedLikeMap, state } from '../core/state';
@@ -543,7 +543,6 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     }
 
     let audioLoadGeneration = 0;
-    let pendingAudioPosition: number | null = null;
     let pendingAudioMetadata: (() => void) | null = null;
     let audioVersionMessage = '';
     const parallelDeck = new ParallelAudioDeck(state.audio, ensureMusicOutput, (version, message) => {
@@ -571,7 +570,6 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     function clearPendingAudioMetadata(): void {
       if (pendingAudioMetadata) state.audio.removeEventListener('loadedmetadata', pendingAudioMetadata);
       pendingAudioMetadata = null;
-      pendingAudioPosition = null;
     }
 
     export function refreshAudioVersionControls(): void {
@@ -659,7 +657,6 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
         };
         if (!source) { state.audio.removeAttribute('src'); state.audio.load(); return; }
         const restore = position !== undefined || sourceIndex > 0;
-        pendingAudioPosition = restore ? restorePosition : null;
         pendingAudioMetadata = () => {
           if (!isCurrent()) return;
           clearPendingAudioMetadata();
@@ -1223,7 +1220,6 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
             <div class="ytm-rel-section-title">More from your library</div>
             <div class="ytm-rel-grid">
               ${youMightLike.map(s => {
-                const originalIdx = state.songs.findIndex(x => x.id === s.id);
                 return `
                   <div class="ytm-rel-card" data-play-song-id="${escapeHtml(s.id)}" role="button" tabindex="0">
                     <div class="ytm-rel-art-wrap">
@@ -1249,7 +1245,6 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
             <div class="ytm-rel-section-title">More by ${escapeHtml(currentSong.artist || '')}</div>
             <div class="ytm-rel-list">
               ${sameArtistSongs.map(s => {
-                const originalIdx = state.songs.findIndex(x => x.id === s.id);
                 return `
                   <div class="ytm-rel-row" data-play-song-id="${escapeHtml(s.id)}" role="button" tabindex="0">
                     <img class="ytm-rel-row-img" src="${escapeHtml(s.img || '')}" alt="" loading="lazy">

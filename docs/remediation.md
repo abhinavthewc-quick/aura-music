@@ -181,7 +181,7 @@ npm run build
 | Isolated Python safe runner | **14/14 passed**, reverified in **3.06 s** |
 | Computed browser assertions | Layout, contrast, input, pointer and keyboard assertions passed at **320 / 390 / 768 / 1440 px** |
 
-[Audio security tests](../tests/unit/audio-security.spec.ts) use fake keys and
+[Audio edge-cache tests](../tests/unit/audio-edge-cache.spec.ts) use fake keys and
 fully mocked fetches. Pure playback tests and isolated browser fixtures cover
 the collection domain and regression flows. This is local synthetic-fixture
 verification, not verification of live providers, authenticated infrastructure,

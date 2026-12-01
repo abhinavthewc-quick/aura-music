@@ -62,7 +62,7 @@ Discord status — only a change to the contract above would.
 ### Deep links
 
 The site accepts `?play=<track id>` and `?play=yt:<videoId>`
-([`src/features/deeplink.ts`](../../src/features/deeplink.ts)). On load it starts
+([`src/features/deeplink.ts`](../src/features/deeplink.ts)). On load it starts
 that track, clears the parameter and leaves the rest of the session untouched.
 That is what the **Listen in Aura Music** button and the clickable song title
 point at, so pressing them does not just open the home screen.
@@ -74,7 +74,7 @@ point at, so pressing them does not just open the home screen.
 1. Open <https://discord.com/developers/applications> → **New Application**.
 2. Name it **Aura Music**. That name is what Discord shows ("Listening to
    Aura Music"); the activity's `service` name is only for the PreMiD store.
-3. Upload [`public/aura-logo.png`](../../public/aura-logo.png) as the app icon.
+3. Upload [`public/aura-logo.png`](../public/aura-logo.png) as the app icon.
 4. Copy the **Application ID** and paste it into `CLIENT_ID` at the top of
    `presence.ts`.
 

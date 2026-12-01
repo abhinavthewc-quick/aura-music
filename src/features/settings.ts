@@ -1,6 +1,6 @@
 import { getSavedUserName, toast } from '../core/dom';
 import {
-  clearSession, getSession, getProfileUsername, isValidUsername, normalizeUsername,
+  clearSession, getSession, isValidUsername, normalizeUsername,
   setProfileUsername, setSession,
 } from '../core/session';
 import { $, state } from '../core/state';

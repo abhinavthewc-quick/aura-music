@@ -1,17 +1,16 @@
 import { copyToClipboard, showTrackSheet, toast } from '../core/dom';
-import { $, persistLikedHistory, savedLikeMap, state } from '../core/state';
+import { $, state } from '../core/state';
 import { resolveTrackId, stableTrackRef, trackAvailable } from '../core/track-identity';
 import {
-  advanceContext, applyPlaybackVisit, capturePlaybackVisit, createPlaybackContext, enqueueContext, previewPlayback, rememberPlaybackVisit, reorderContextUpcoming,
+  advanceContext, applyPlaybackVisit, createPlaybackContext, enqueueContext, previewPlayback, rememberPlaybackVisit, reorderContextUpcoming,
   setContextShuffle, type PlaybackPreview, type PlaybackReason, type PlaybackSource,
 } from '../core/playback-context';
-import { deleteTrack, openEditModal, playArtistByKey, renderLibrary, restoreLocalFile, toggleFavorite } from './library';
+import { deleteTrack, openEditModal, playArtistByKey, restoreLocalFile, toggleFavorite } from './library';
 import {
-  filterSongs, openPlayerSheet, pausePlayback, playSong, restartCurrentTrack,
-  refreshLyricsForOpenSheet, currentPlaybackTime,
+  openPlayerSheet, pausePlayback, playSong, restartCurrentTrack,
+  currentPlaybackTime,
 } from './player';
 import { currentRadioStation, escapeHtml } from './radio';
-import { filterSearchTab } from './search';
 import { roomModeActive } from '../rooms/roomFlag';
 
 export let trackSheetSongId: string | number | null = null;

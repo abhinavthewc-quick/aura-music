@@ -191,12 +191,6 @@ function loadConfiguredProviders(): ProviderDefinition[] {
   return DEFAULT_PROVIDERS.map(p => ({ ...p }));
 }
 
-function saveConfiguredProviders() {
-  try {
-    localStorage.setItem('aura_lyrics_providers_v2', JSON.stringify(providers));
-  } catch (_) {}
-}
-
 /* Curated multi-tier fallback lyrics for key regional hits and demos */
 const CURATED_LYRICS: Record<string, ParsedLyrics> = {
   'welcome to punjab': {

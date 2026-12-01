@@ -21,7 +21,6 @@ let currentPlaylistId: string | null = null;
 let editingPlaylistId: string | null = null;
 let pendingTrackRef: PlaylistTrackRef | null = null;
 let pendingRelink: { playlistId: string; ref: string } | null = null;
-let lastTab = 'tabPlaylists';
 let playlistChannel: BroadcastChannel | null = null;
 
 function esc(value: unknown): string {
@@ -335,7 +334,6 @@ export function openPlaylistPage(id: string): void {
     currentPlaylistId = null; goTab('tabPlaylists'); toast('That playlist is no longer available.', 'circle-info'); return;
   }
   currentPlaylistId = id;
-  lastTab = 'tabPlaylists';
   renderPlaylistPage(); showPlaylistTab('tabPlaylist'); window.scrollTo({top:0,behavior:'auto'});
 }
 function renderPlaylistPage(): void {

@@ -130,10 +130,10 @@ export function rebuildSongs() {
     return 0;
   });
   if (current) {
-    let idx = state.songs.findIndex((s: any) => String(s.id) === String(current.id));
-    if (idx === -1) idx = state.songs.findIndex((s: any) => trackKey(s) === trackKey(current));
-    const kept = state.songs.findIndex((song) => stableTrackRef(song) === stableTrackRef(current));
-    state.currentIndex = kept;
+    /* Canonical references resolve by stable/source identity, never by a
+       matching title. A track that left the catalogue leaves the cursor on
+       -1, which is the same "nothing selected" value the delete path uses. */
+    state.currentIndex = state.songs.findIndex((song) => stableTrackRef(song) === stableTrackRef(current));
   }
   state.libraryVersion += 1;
   queueMicrotask(() => window.dispatchEvent(new CustomEvent('aura:library-changed')));

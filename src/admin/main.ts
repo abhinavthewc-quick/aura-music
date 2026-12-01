@@ -737,7 +737,6 @@ const AUDIO_FILE_RE = /\.(opus|mp3|ogg|m4a|webm)$/i;
 const IMG_FILE_RE = /\.(jpe?g|png|webp|gif)$/i;
 const MAX_COVER_BYTES = 1.5 * 1024 * 1024;
 const VID_SUFFIX_RE = / \[([A-Za-z0-9_-]{11})\]$/;
-const VID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 interface LibFile { path: string; size: number; mtime?: string }
 interface LibMeta { t?: string; a?: string; al?: string; y?: string; d?: number; g?: string }
@@ -1001,12 +1000,6 @@ function closeModal(): void {
 }
 modalHost.addEventListener('click', (e) => { if (e.target === modalHost) closeModal(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modalHost.hidden) closeModal(); });
-
-/* GitHub's runs list is the only handle we have on a just-dispatched run:
-   the dispatch API returns 204 with no body, so look for the newest run. */
-let lastKnownRunId = 0;
-
-
 
 
 function confirmRuns(tracks: number, runs: number): Promise<boolean> {
@@ -1316,10 +1309,6 @@ async function openEditTrackModal(path: string): Promise<void> {
   $('etmSaveNextBtn').addEventListener('click', () => void performSave(true));
 }
 
-function openRenameModal(path: string): void {
-  void openEditTrackModal(path);
-}
-
 /* ---------- delete (single or bulk) ---------- */
 function openDeleteModal(paths: string[]): void {
   if (!paths.length) return;
@@ -1400,8 +1389,6 @@ function pickLibCover(path: string) {
 }
 
 /* ---------- audio preview player ---------- */
-let currentPlayingPath = '';
-
 function initAudioPlayer(): void {
   const audio = $<HTMLAudioElement>('admAudioElem');
   const bar = $<HTMLElement>('admAudioBar');
@@ -1460,7 +1447,6 @@ function initAudioPlayer(): void {
     audio.pause();
     audio.src = '';
     bar.hidden = true;
-    currentPlayingPath = '';
   });
 }
 
@@ -1472,7 +1458,6 @@ function playTrackPreview(entry: { path: string; title: string; artist: string; 
   const artist = $<HTMLElement>('admAudioArtist');
   const totalTime = $<HTMLElement>('admAudioTotalTime');
 
-  currentPlayingPath = entry.path;
   img.src = entry.coverUrl || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40"><rect width="40" height="40" fill="%23222"/><text x="20" y="25" font-size="16" text-anchor="middle" fill="%23888">♪</text></svg>';
   title.textContent = entry.title || 'Unknown Title';
   artist.textContent = entry.artist || 'Unknown Artist';

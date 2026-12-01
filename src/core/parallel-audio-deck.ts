@@ -103,7 +103,6 @@ export class ParallelAudioDeck {
     this.expectedLufs = loudness;
     this.requested = preferred;
     this.abort = new AbortController();
-    const generation = this.generation;
     try {
       this.output = this.getOutput();
       if (this.observedContext !== this.output.context) {
