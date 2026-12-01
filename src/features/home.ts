@@ -54,6 +54,11 @@ import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './
         `<div class="quick-tile" role="button" tabindex="0" onclick="goToSearchCategory('recent')">
           <div class="quick-tile-art cat-recent"><i class="fa-solid fa-clock-rotate-left"></i></div>
           <div class="quick-tile-text"><div class="qt-title"><span class="qt-long">Recently played</span><span class="qt-short">Recent</span></div><div class="qt-sub">${state.recentlyPlayed.length} track${state.recentlyPlayed.length!==1?'s':''}</div></div>
+        </div>`,
+        /* Compact mobile-only tile that fills the empty slot beside "Recent". */
+        `<div class="quick-tile quick-tile-soundscape" role="button" tabindex="0" onclick="openRadioEffectsTab()">
+          <div class="quick-tile-art cat-soundscape"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+          <div class="quick-tile-text"><div class="qt-title">Soundscape</div><div class="qt-sub">Tune ambience</div></div>
         </div>`
       ];
       $('quickGrid').innerHTML = tiles.join('');

@@ -45,6 +45,7 @@ body.light-theme .home-ambient { display: none; }
 .qt-title { overflow: hidden; color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .qt-sub { overflow: hidden; margin-top: 3px; color: var(--text-sub); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
 .qt-short { display: none; }
+.quick-tile-soundscape { display: none; }
 .soundscape-card { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); cursor: pointer; }
 .soundscape-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--accent); font-size: 18px; }
 .soundscape-text { flex: 1; min-width: 0; }
@@ -102,9 +103,10 @@ body.light-theme .home-ambient { display: none; }
   .quick-tile { gap: 8px; padding: 10px; }
   .quick-tile-art { flex-basis: 36px; width: 36px; height: 36px; }
   .qt-long { display: none; } .qt-short { display: inline; }
-  .soundscape-card { flex-wrap: wrap; gap: 12px; }
-  .soundscape-text { flex-basis: calc(100% - 56px); }
-  .soundscape-btn { margin-left: 52px; }
+  /* The compact tile takes Soundscape's place beside "Recent"; the full card
+     would leave a half-empty row, so it is not shown at this width. */
+  .quick-tile-soundscape { display: flex; }
+  .soundscape-card { display: none; }
   .aura-pick { flex-basis: 158px; height: 180px; }
   .recent-card, .spotlight-card { flex-basis: 120px; width: 120px; }
   .recent-card img, .spotlight-card img { width: 120px; height: 120px; }
