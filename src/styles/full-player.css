@@ -52,9 +52,9 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .16; }
 .youtube-mode-badge { display: none; margin: 0 auto 12px; color: var(--text-sub); font-size: 11px; text-align: center; }
 .youtube-mode-badge.active { display: block; }
 .player-tab-pills { display: flex; justify-content: center; gap: 8px; width: 100%; margin: 20px auto 0; }
-.player-tab-pill { display: inline-flex; align-items: center; justify-content: center; flex: 1; gap: 8px; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); color: var(--text-sub); font-size: 12px; font-weight: 500; }
+.player-tab-pill { display: inline-flex; align-items: center; justify-content: center; flex: 1; gap: 8px; min-height: var(--tap); padding: 8px 12px; border: 0; border-radius: 999px; background: var(--surface-1); color: var(--text-sub); font-size: 12px; font-weight: 500; }
 .player-tab-pill:hover { color: var(--text); }
-.player-tab-pill.active { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
+.player-tab-pill.active { background: var(--accent-soft); color: var(--accent); }
 
 .ytm-art-overlay-tools { position: absolute; z-index: 2; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity var(--dur-fast); }
 .ytm-art-tool-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 50%; background: rgba(0,0,0,.68); color: #fff; font-size: 16px; }
