@@ -16,9 +16,9 @@
    reachable even when the field is already empty. */
 #tabHome.search-open .search-bar .srch-clear { display: grid; }
 .srch-clear:hover { background: var(--hover); color: var(--text); }
-.srch-mic { flex: 0 0 52px; width: 52px; height: 52px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text-sub); font-size: 18px; }
-.srch-mic:hover { color: var(--text); }
-.srch-mic.mode-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.srch-mic { flex: 0 0 52px; width: 52px; height: 52px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-1); color: var(--text-sub); font-size: 18px; }
+.srch-mic:hover, .srch-mic.glass-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-1); }
+.srch-mic.mode-active, .srch-mic.mode-active.glass-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .browse-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .browse-tile { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; }
 .browse-tile i { font-size: 13px; }
