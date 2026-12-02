@@ -15,9 +15,12 @@ for (const width of [390, 1440]) {
       localStorage.setItem('aura_play_counts_v1',JSON.stringify({'3':5,'1':2}));
     },history);
     await page.reload();
-    await expect(page.locator('#auraLoader')).toHaveCount(0);
+    await expect(page.locator('#homeMainView')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (globalThis as any).state?.songs?.length || 0)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraReady)).toBe('1');
     const cards = page.locator('#recentScroll .recent-card');
     await expect(cards).toHaveCount(2);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await cards.first().scrollIntoViewIfNeeded();
     await expect(cards.nth(0).locator('img')).toHaveAttribute('src','/aura-vinyl-logo.png');
     await expect(cards.nth(1).locator('img')).toHaveAttribute('src','/aura-logo.png');
@@ -94,7 +97,8 @@ test('working artwork from a fresh root upload remains visible before playback',
     localStorage.setItem('recentlyPlayed',JSON.stringify([{id:1,title:'Alpha',artist:'Aura Test',img:root}]));
   },root);
   await page.reload();
-  await expect(page.locator('#auraLoader')).toHaveCount(0);
+  await expect(page.locator('#homeMainView')).toBeVisible();
+  await expect(page.locator('#recentScroll .recent-card')).toHaveCount(1);
   const image = page.locator('#recentScroll .recent-card img');
   await image.scrollIntoViewIfNeeded();
   await expect(image).toHaveAttribute('src',root);

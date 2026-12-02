@@ -19,7 +19,8 @@ That is 22.4 K gz off the critical path, a 16.5% reduction. The JS figure is
 they remove megabytes of network and seconds of main-thread time, not bytes.
 
 The splash animation's 17 K (gz) moved off the critical path entirely into its
-own lazy chunk.
+own lazy chunk — and as of the [ninth pass](#ninth-pass-no-intro-screen-at-all)
+the intro is gone, so that chunk is never requested during boot at all.
 
 Time to interactive on the built site, local, cold cache: **load event 286 ms**,
 DOMContentLoaded 239 ms, TTFB single-digit, single CSS request, splash chunk
@@ -732,3 +733,50 @@ cd tooling && npx playwright test --config playwright.config.ts -g warm
 - A warm request must never be issued while `document.hidden`, with Save-Data,
   or on 2G. Those guards are what keep the optimisation from costing a listener
   data they did not choose to spend.
+
+## Ninth pass: no intro screen at all
+
+The fifth pass only let the intro cover a boot that was already slow. In
+practice a slow connection is exactly when the cover is most visible, so the
+listener still saw a splash on the visits where it stood out most. The intro is
+now gone entirely.
+
+### What was removed
+
+- `#auraLoader` and its inline stylesheet, the parse-time gate script and the
+  `aura:splash` event all left `index.html`. Nothing sets `html.aura-loading`
+  and nothing scroll-locks the document for a cover.
+- The full-screen half of `src/ui/loader.ts` is gone; the file is only the orb
+  renderer used by in-app loading states. The Liquid Glass renderer chunk is no
+  longer requested at boot at all.
+- `src/core/boot.ts` keeps `markAppReady()`, but it now only records the first
+  meaningful screen (`data-aura-ready`) instead of releasing a cover.
+
+### What replaced it
+
+`src/styles/document.css` moved back into the landing sheet, so the rules the
+shipped markup needs before the app chunk arrives are inlined with the rest:
+
+- `html[data-aura-authed] .welcome-screen`, `html[data-aura-guest] .app-container`
+  — the sixth pass decision, unchanged.
+- `display: none` for every overlay root that ships in `index.html`
+  (`.modal-overlay`, `.playlist-modal`, `.playlist-picker`,
+  `.track-sheet-overlay`, `.full-player-overlay`, `.up-next-sheet`,
+  `.radio-full-overlay`). Their styles live in the app chunk, so on a cold boot
+  the markup used to paint as a wall of dialog text over Home for as long as
+  that chunk took. That was the flash, not the splash.
+- The Home search row rules, for the same reason.
+
+A cold boot now paints the Home shell and its skeleton rails, then fills them
+in. Nothing else is ever on screen. Guests keep the sign-in overlay, which is
+the only first paint that is correct for them.
+
+### Keeping it
+
+`tests/e2e/home-boot.spec.ts` asserts that no splash element, no
+`data-aura-splash` attribute and no `aura-loading` class exist on a fast boot,
+on a slow connection and behind a stalled catalogue — and that Home is visible
+in all three. The build no longer has a `#auraLoader` to detect, so
+`inlineLandingCss()` in `vite.config.js` checks for `id="welcomeScreen"`
+instead; if that marker ever moves, the landing sheet silently stops inlining
+and the first paint waits a round trip again.

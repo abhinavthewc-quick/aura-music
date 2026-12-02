@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" class="aura-loading">
+<html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Catalogue prefetch, first thing in the document: the request leaves before
-   the inline loader styles and the bundled CSS are even parsed, so the home
-   rails are ready around the end of the logo reveal instead of seconds after
+   the inlined styles and the bundled CSS are even parsed, so the home rails
+   are populated by the time the app chunk takes over instead of seconds after
    it. Only signed-in visitors need it — the welcome screen does not.
    `fetchCatalog()` in src/core/catalog.ts adopts this promise. */
 try {
@@ -21,9 +21,8 @@ try {
    runs once the bundle has loaded. On a cold visit that was a visible flash of
    the sign-in screen before Home (reloads were fast enough to hide it). Resolve
    the session here, before the body exists, so the first paint is already the
-   app. Signed-in visitors are marked before the stylesheet is parsed and the
-   scroll lock is released: a fallback splash must not cover an app that is
-   already showing. */
+   app. Signed-in visitors are marked before the stylesheet is parsed, so the
+   first paint is the Home shell with no intervening screen. */
 try {
   var authed = false;
   try {
@@ -32,97 +31,10 @@ try {
   } catch (e2) {}
   if (authed) {
     document.documentElement.setAttribute('data-aura-authed', '1');
-    document.documentElement.classList.remove('aura-loading');
   } else {
     document.documentElement.setAttribute('data-aura-guest', '1');
   }
 } catch (e) {}
-</script>
-<style id="aura-loader-css">
-html.aura-loading,html.aura-loading body{overflow:hidden}
-#auraLoader{position:fixed;inset:0;z-index:2147483000;background:#000000;display:flex;align-items:center;justify-content:center;overflow:hidden;will-change:opacity,transform;animation:auraLoaderFailsafe 0s linear 8s forwards;transition:opacity .45s cubic-bezier(.16,1,.3,1),transform .45s cubic-bezier(.16,1,.3,1)}
-body.light-theme #auraLoader{background:#e2e2e5}
-#auraLoader.leaving{opacity:0;transform:scale(1.05);pointer-events:none}
-.aura-startup-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:540px;height:100%;max-height:540px;position:relative;user-select:none}
-.aura-startup-art{position:relative;width:min(90vw,480px);height:min(90vw,480px);display:flex;align-items:center;justify-content:center}
-.aura-liquid-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.aura-startup-fallback{display:none;position:absolute;inset:0;align-items:center;justify-content:center;pointer-events:none}
-#auraLoader:not([data-ready]) .aura-startup-fallback{display:flex}
-#auraLoader[data-ready] .aura-startup-fallback{display:none}
-/* Drawn, not fetched: the cover's art must never be the largest paint on a
-   slow boot, and a fallback that only appears when WebGL is missing does
-   not deserve a 17 kB download. */
-.aura-fallback-vinyl{width:min(62vw,240px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 50%,#2b2b2b 0 6%,#0a0a0a 7% 13%,#141414 14% 19%,#090909 20% 30%,#121212 31% 32%,#070707 33% 100%);box-shadow:0 30px 90px rgba(0,0,0,.65),inset 0 0 0 1px rgba(255,255,255,.07)}
-/* The intro is a fallback, not a gate: fast boots never see it. The attribute
-   is set by the gate script below, either at parse time on a slow-looking
-   device or by a timer when the app misses its readiness budget. */
-html:not([data-aura-splash]) #auraLoader{display:none}
-html[data-aura-authed] .welcome-screen{display:none}
-/* A guest only ever sees the sign-in overlay, which covers the viewport:
-   keeping the app shell out of the layout removes its style, layout and
-   paint cost from the first visit entirely. */
-html[data-aura-guest] .app-container{display:none}
-html[data-aura-splash-late] #auraLoader{animation:auraSplashIn .26s ease,auraLoaderFailsafe 0s linear 8s forwards}
-@keyframes auraSplashIn{from{opacity:0}}
-#auraLoaderText{margin-top:14px;text-align:center;color:rgba(255,255,255,.78);font:700 11px/1.4 "DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:.24em;text-transform:uppercase;pointer-events:none;animation:auraLoaderTextIn .7s ease .2s backwards;transition:opacity .3s ease,transform .3s ease}
-body.light-theme #auraLoaderText{color:rgba(25,26,30,.78)}
-#auraLoaderText.leaving{opacity:0;transform:translateY(8px);animation:none}
-#auraLoaderText .d{display:inline-block;opacity:.25;animation:auraDot 1.2s ease-in-out infinite}
-#auraLoaderText .d:nth-child(2){animation-delay:.2s}
-#auraLoaderText .d:nth-child(3){animation-delay:.4s}
-@keyframes auraLoaderTextIn{from{opacity:0;transform:translateY(6px)}}
-@keyframes auraDot{0%,80%,100%{opacity:.25}40%{opacity:1}}
-#auraLoader:not([data-ready]) .aura-startup-fallback img{animation:auraMarkIn .8s cubic-bezier(.16,1,.3,1) both}
-@keyframes auraMarkIn{from{opacity:0;transform:scale(.92)}}
-@media (prefers-reduced-motion:reduce){#auraLoaderText .d{animation:none;opacity:.7}#auraLoader.leaving{transition:opacity .2s ease;transform:none}#auraLoader:not([data-ready]) .aura-startup-fallback img{animation:none}}
-@keyframes auraLoaderFailsafe{to{opacity:0;visibility:hidden;pointer-events:none}}
-</style>
-<script>
-/* Intro gate. A fast boot must never show the splash, so this runs at parse
-   time: slow connections/devices reveal it before the body pays anything,
-   everyone else only sees it if the app has not signalled readiness by the
-   budget. `src/ui/loader.ts` starts the animation on the `aura:splash` event
-   and removes the splash as soon as `data-aura-ready` is set. */
-(function () {
-  var d = document.documentElement;
-  var nav = navigator;
-  var slow = false, coarse = false;
-  try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) {}
-  try {
-    var c = nav.connection || {};
-    slow = !!(c.saveData || c.effectiveType === '2g' || c.effectiveType === 'slow-2g' ||
-      c.effectiveType === '3g' || c.rtt >= 400);
-  } catch (e) {}
-  try { if ((nav.hardwareConcurrency || 8) <= 2) slow = true; } catch (e) {}
-
-  function reveal() {
-    if (d.getAttribute('data-aura-ready') === '1' || d.getAttribute('data-aura-splash') === '1') return;
-    /* Set the attributes even if the body has not been parsed yet: the CSS and
-       the event are what matter, and a late-arriving element still animates. */
-    d.setAttribute('data-aura-splash-late', '1');
-    d.setAttribute('data-aura-splash', '1');
-    try { document.dispatchEvent(new Event('aura:splash')); } catch (e) {}
-  }
-
-  if (slow) {
-    /* The connection or the CPU is already the bottleneck: cover the boot from
-       the first paint instead of popping the splash in later. */
-    d.setAttribute('data-aura-splash', '1');
-  } else {
-    /* The document paints the sign-in screen long before the bundle runs on a
-       normal connection; only a boot that is still not ready this late is
-       worth covering. */
-    setTimeout(reveal, coarse ? 1500 : 1800);
-  }
-
-  /* If the module graph never runs (crash, blocked script) nothing would ever
-     release the scroll lock or remove the cover. */
-  setTimeout(function () {
-    d.classList.remove('aura-loading');
-    var el = document.getElementById('auraLoader');
-    if (el) el.remove();
-  }, 10000);
-})();
 </script>
 <!-- Fonts, icons and component styles are inlined into this document at
        build time (inlineLandingCss in vite.config.js), so the first paint needs
@@ -141,7 +53,6 @@ body.light-theme #auraLoaderText{color:rgba(25,26,30,.78)}
 </head>
 <body>
 <script>try{if(localStorage.getItem('auraTheme')==='light')document.body.classList.add('light-theme');}catch(e){}</script>
-<div id="auraLoader" role="status" aria-live="polite" aria-label="Loading Aura Music"><div class="aura-startup-stage"><div class="aura-startup-art"><canvas id="auraLiquidCanvas" class="aura-liquid-canvas" aria-hidden="true"></canvas><div class="aura-startup-fallback" aria-hidden="true"><span class="aura-fallback-vinyl"></span></div></div><div id="auraLoaderText">Aura Music<span class="d">.</span><span class="d">.</span><span class="d">.</span></div></div></div>
   <div class="net-banner" id="netBanner" role="status" aria-live="polite"></div>
   <main class="welcome-screen" id="welcomeScreen" aria-label="Welcome to Aura Music" tabindex="-1">
     <button class="welcome-info" id="welcomeInfo" type="button" aria-label="Why AURA Music asks you to sign in" aria-expanded="false"><svg class="login-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.01"/></svg></button>

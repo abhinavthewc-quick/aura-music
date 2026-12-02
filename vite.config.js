@@ -14,7 +14,10 @@ function inlineLandingCss() {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        if (!ctx.bundle || !html.includes('id="auraLoader"')) return html;
+        /* The landing page is the only entry that inlines its sheet; check for
+           a marker that ships in index.html rather than the loader (which no
+           longer exists). */
+        if (!ctx.bundle || !html.includes('id="welcomeScreen"')) return html;
         for (const [file, asset] of Object.entries(ctx.bundle)) {
           if (!file.endsWith('.css') || asset.type !== 'asset') continue;
           const link = new RegExp(`<link[^>]*rel="stylesheet"[^>]*href="/${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>`);

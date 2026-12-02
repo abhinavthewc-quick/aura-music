@@ -44,7 +44,6 @@ test('a cold home paints skeleton rails instead of an empty-library message', as
   await routeColdBoot(page, () => gate as Promise<any>);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => document.getElementById('auraLoader')?.remove());
 
   /* Shipped in the HTML: visible before the module graph has even evaluated. */
   await expect(page.locator('#ytmQuickGrid .ytm-track-card[aria-hidden="true"]')).toHaveCount(12);
@@ -70,7 +69,6 @@ test('a failing catalogue Function falls back to the bucket listing without a fa
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => document.getElementById('auraLoader')?.remove());
 
   /* Fallback runs, finds nothing, and the empty state replaces the skeleton
      rather than shimmering forever. */
@@ -78,31 +76,21 @@ test('a failing catalogue Function falls back to the bucket listing without a fa
   await expect(page.locator('#ytmQuickGrid .skeleton-block')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
-/* The intro is a fallback: a fast boot must never show it. These tests run the
-   real gate from index.html against a stub catalogue. */
+/* There is no intro screen at all: signed-in visitors land straight on Home,
+   regardless of connection speed or how long the catalogue takes. */
 
-test('a fast boot never shows the intro splash', async ({ page }) => {
+test('a fast boot goes straight to Home with no splash', async ({ page }) => {
   await routeColdBoot(page, async () => payload);
-  await page.addInitScript(() => {
-    (window as any).__splashSeen = false;
-    const seen = () => {
-      const el = document.getElementById('auraLoader');
-      if (el && el.getBoundingClientRect().width > 0) (window as any).__splashSeen = true;
-      requestAnimationFrame(seen);
-    };
-    requestAnimationFrame(seen);
-  });
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#ytmQuickGrid .ytm-track-card:not([aria-hidden])')).toHaveCount(2, { timeout: 15_000 });
   await expect(page.locator('#auraLoader')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => (globalThis as any).__splashSeen)).toBe(false);
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraSplash)).toBeUndefined();
   await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('aura-loading'))).toBe(false);
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraReady)).toBe('1');
 });
 
-test('a slow connection reveals the intro from the first paint', async ({ page }) => {
+test('a slow connection still paints Home with no splash', async ({ page }) => {
   await routeColdBoot(page, async () => payload);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'connection', {
@@ -112,29 +100,24 @@ test('a slow connection reveals the intro from the first paint', async ({ page }
   });
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  /* Slow signal: revealed at parse time, so it is on screen immediately. */
-  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraSplash)).toBe('1');
-  await expect(page.locator('#auraLoader')).toBeVisible();
-  await expect(page.locator('#auraLoader')).toContainText('Aura Music');
-  await expect(page.locator('#auraLoader')).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator('#auraLoader')).toHaveCount(0);
+  await expect(page.locator('#homeMainView')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraSplash)).toBeUndefined();
   await expect(page.locator('#ytmQuickGrid .ytm-track-card:not([aria-hidden])')).toHaveCount(2);
 });
 
-test('a boot that misses its budget gets the intro late, and it covers until ready', async ({ page }) => {
-  /* Hold the catalogue open past the document's late-reveal budget (1.8 s on a
-     coarse pointer) but inside the client's 5 s edge timeout, so the intro is
-     on screen while the boot is genuinely unfinished. */
+test('a slow catalogue keeps Home visible with skeletons and no cover', async ({ page }) => {
   let release: (value: any) => void = () => {};
   const gate = new Promise((resolve) => { release = resolve; });
   await routeColdBoot(page, () => gate as Promise<any>);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#auraLoader')).toBeVisible({ timeout: 5_000 });
-  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraSplashLate)).toBe('1');
+  await expect(page.locator('#auraLoader')).toHaveCount(0);
+  await expect(page.locator('#homeMainView')).toBeVisible();
+  await expect(page.locator('#ytmQuickGrid .ytm-track-card[aria-hidden="true"]')).toHaveCount(12);
   await expect(page.evaluate(() => (globalThis as any).state.songs.length)).resolves.toBe(0);
 
   release(payload);
-  await expect(page.locator('#auraLoader')).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator('#ytmQuickGrid .ytm-track-card:not([aria-hidden])')).toHaveCount(2);
 });
 

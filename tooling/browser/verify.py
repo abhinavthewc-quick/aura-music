@@ -35,7 +35,7 @@ def main():
     result = dev.evaluate('''async()=>{
       const response=await fetch('/api/versions'); const registry=await response.json();
       const deadline=Date.now()+25000;
-      while(document.getElementById('auraLoader')&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
+      while(document.documentElement.dataset.auraReady!=='1'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
       const images=[...document.querySelectorAll('img')].filter(e=>{const r=e.getBoundingClientRect();return e.getAttribute('src')&&getComputedStyle(e).visibility!=='hidden'&&r.width>0&&r.top<innerHeight&&r.bottom>0&&r.left<innerWidth&&r.right>0;});
       return {database:response.ok&&registry.source==='database',tracks:Object.keys(registry.tracks||{}).length,
         ready:Object.values(registry.tracks||{}).reduce((n,v)=>n+Object.keys(v).length,0),
@@ -71,7 +71,7 @@ def main():
         dev.call('navigate_page',{'type':'url','url':args.site.rstrip('/')+'/'})
         data = dev.evaluate('''async()=>{
           const deadline=Date.now()+25000;
-          while((!window.state?.songs?.length||document.getElementById('auraLoader'))&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
+          while((!window.state?.songs?.length||document.documentElement.dataset.auraReady!=='1')&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
           const images=()=>[...document.querySelectorAll('img')].filter(e=>{const r=e.getBoundingClientRect();return e.getAttribute('src')&&getComputedStyle(e).visibility!=='hidden'&&r.width>0&&r.top<innerHeight&&r.bottom>0&&r.left<innerWidth&&r.right>0;});
           while(images().some(e=>!e.complete)&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
           return {songs:window.state?.songs?.length||0,variants:window.state?.songs?.filter(s=>Object.keys(s.audioVersions||{}).length).length||0,

@@ -176,6 +176,8 @@ for (const width of [320, 390, 900, 1440]) {
       if (width >= 900) return;
       const open = await page.locator('#fullVersionControl').evaluate((el) => el.classList.contains('menu-open'));
       if (!open) await page.locator('#fullSoundModeBtn').click();
+      // The menu fades in; a key sent during the transition lands on the pill.
+      await expect(page.locator('#fullAudioVersion')).toHaveCSS('visibility', 'visible');
     };
     if (width < 900) {
       await page.locator('#currentTitle').click();

@@ -126,8 +126,7 @@ await page.evaluate(() => {
 
 await page.goto(TARGET);
 await page.waitForFunction(() => !!(globalThis).state?.songs?.length, { timeout: 30_000 });
-await page.evaluate(() => document.getElementById('auraLoader')?.click());
-await page.waitForFunction(() => !document.getElementById('auraLoader'), { timeout: 30_000 });
+await page.waitForFunction(() => document.documentElement.dataset.auraReady === '1', { timeout: 30_000 });
 await page.waitForTimeout(1500);
 
 requests.length = 0;
