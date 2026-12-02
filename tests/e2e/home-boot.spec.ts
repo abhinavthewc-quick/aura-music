@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-/* The hand-off from the logo reveal to a populated Home.
+/* Straight to a populated Home: no intro, no skeleton flash of empty copy.
    A cold visitor used to land on "No library tracks are available yet…" and
    "Loading artists…" while the bucket was listed in the browser. The document
    now ships skeleton rails and /api/catalog answers with one cached payload. */

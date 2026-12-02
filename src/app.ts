@@ -102,8 +102,8 @@ export function initApp(){
         void hydrateLocalTracks().then(() => { renderRecent(); renderQuickPicks(); });
 
         /* The catalogue arrives from the edge-cached /api/catalog Function as
-           one small response, so even a cold visit resolves around the end of
-           the logo reveal. With a cached library the page is already useful,
+           one small response, so even a cold visit resolves shortly after
+           the shell paints. With a cached library the page is already useful,
            so that refresh waits for an idle slot instead of competing with the
            first paint, fonts and visible artwork. On a cold visit it runs
            immediately because there is nothing else to show. */

@@ -38,7 +38,8 @@ and the boot no longer downloads audio: see [Second pass](#second-pass-what-the-
 before *anything* else in the app could run.
 
 It is now a dynamic `import()` inside the loader. The static vinyl logo shows
-until the renderer is ready (`#auraLoader:not([data-ready])` already did this),
+until the renderer is ready (the splash's `[data-ready]` gate did this while the
+intro existed; see the [ninth pass](#ninth-pass-no-intro-screen-at-all)),
 so nothing looks different — the app just isn't waiting on it.
 
 Two follow-on fixes in the same file:
