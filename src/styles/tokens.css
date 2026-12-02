@@ -62,9 +62,12 @@
   --dyn-rgb-lo: 188, 188, 188;
   --dyn-fg: #0a0a0a;
   /* Room light for the home screen and the full player. Neutral while
-     nothing has played; the scanned cover takes over the moment it exists. */
+     nothing has played; the scanned cover takes over the moment it exists.
+     The light sits at the artwork, so its centre is the artwork's centre. */
   --ambient-rgb: 150, 150, 150;
   --ambient-hi: 190, 190, 190;
+  --ambient-x: 48%;
+  --ambient-y: 32%;
   /* Compatibility aliases for the vanilla DOM modules. */
   --card-bg: var(--surface-1);
   --card-border: var(--line);

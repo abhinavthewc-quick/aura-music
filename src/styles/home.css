@@ -1,11 +1,12 @@
 /* Home is a record shelf, not a dashboard of decorative panels. */
-/* Ambient light: the same lamp that lights the full player falls across the
-   top of the shelf, tinted by the cover that is playing (or the last one).
-   It is one painted gradient, so first paint on a phone stays cheap. */
+/* Ambient light: the same lamp that lights the full player hangs over the top
+   of the shelf. It is brightest along the top edge, spreads to either side and
+   is gone before the first row of cards, so the shelf stays readable and the
+   page never looks like a tinted panel. Two painted gradients, no filters. */
 #tabHome { position: relative; }
 body.light-theme .home-ambient { display: none; }
 #tabHome > :not(.home-ambient) { position: relative; z-index: 1; }
-.home-ambient { position: absolute; z-index: 0; top: -140px; left: 0; width: 100%; height: 620px; pointer-events: none; background: radial-gradient(46% 58% at 50% -6%, rgba(var(--ambient-hi), .30), transparent 70%), radial-gradient(78% 86% at 50% -16%, rgba(var(--ambient-rgb), .16), transparent 74%); -webkit-mask-image: linear-gradient(180deg, #000 26%, transparent 96%); mask-image: linear-gradient(180deg, #000 26%, transparent 96%); }
+.home-ambient { position: absolute; z-index: 0; top: -140px; left: 0; width: 100%; height: 620px; pointer-events: none; background: radial-gradient(72% 40% at 50% -2%, rgba(var(--ambient-hi), .34) 0%, rgba(var(--ambient-rgb), .30) 14%, rgba(var(--ambient-rgb), .245) 26%, rgba(var(--ambient-rgb), .193) 38%, rgba(var(--ambient-rgb), .146) 49%, rgba(var(--ambient-rgb), .104) 60%, rgba(var(--ambient-rgb), .068) 70%, rgba(var(--ambient-rgb), .039) 80%, rgba(var(--ambient-rgb), .017) 89%, rgba(var(--ambient-rgb), .004) 97%, transparent 100%), radial-gradient(118% 66% at 50% 4%, rgba(var(--ambient-rgb), .085) 0%, rgba(var(--ambient-rgb), .076) 22%, rgba(var(--ambient-rgb), .062) 38%, rgba(var(--ambient-rgb), .046) 53%, rgba(var(--ambient-rgb), .031) 67%, rgba(var(--ambient-rgb), .019) 79%, rgba(var(--ambient-rgb), .009) 89%, rgba(var(--ambient-rgb), .002) 97%, transparent 100%); -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .95) 26%, rgba(0, 0, 0, .72) 46%, rgba(0, 0, 0, .44) 64%, rgba(0, 0, 0, .2) 80%, transparent 96%); mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, .95) 26%, rgba(0, 0, 0, .72) 46%, rgba(0, 0, 0, .44) 64%, rgba(0, 0, 0, .2) 80%, transparent 96%); }
 /* Home now starts at the top of the content column on desktop, so pull the
    lamp down with it to keep the bloom across the top of the shelf. */
 @media (min-width: 900px) { .home-ambient { top: -84px; } }

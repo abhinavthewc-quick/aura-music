@@ -50,13 +50,16 @@ usable colour, `html.has-dyn-color` binds `--ambient-rgb`/`--ambient-hi` to the
 cover palette; before that they hold a neutral gray so the room never sits in
 flat black or flashes a placeholder tint.
 
-- [Home](../src/styles/home.css) paints one bloom over the top of the shelf (`.home-ambient`), masked downward so the shelves stay readable.
-- The [full player](../src/styles/full-player.css) paints the same bloom under its crossfading wash (`.fp-bg::before`) and lets the cover cast a coloured shadow (`--art-shadow`); the 11 s breath is opacity-only and stops under reduced motion.
-- Both surfaces are one painted gradient each: no blur filters, no per-frame layout, no animation outside the reduced-motion contract.
+The light is built the way a lamp behaves: a hot core at the artwork, two wider shells of spill, and a room field that has died to black before it reaches the edge of the surface. Its centre is the artwork's centre (`--ambient-x`/`--ambient-y`), not the surface's, so no corner of the screen sits under flat colour.
+
+- [Home](../src/styles/home.css) hangs the same lamp over the top of the shelf (`.home-ambient`), masked downward so the shelves stay readable.
+- The [full player](../src/styles/full-player.css) paints the bloom under its crossfading wash (`.fp-bg::before`) and lets the cover cast a coloured shadow (`--art-shadow`). The 38 s drift touches opacity and a 2 % scale on the compositor only, and stops under reduced motion.
+- The crossfading wash (`.fp-bg-layer`) still carries the palette between two tracks, but it is masked to the same radial field. Unmasked, its linear ramp washed every surface — including the text column — in a flat band of colour; that band, not the bloom, was what made the room look dirty at 320 px.
+- No blur filters, no per-frame layout, no animation outside the reduced-motion contract.
 - The scan failing is not a reason to go dark: a cover with no usable colour leaves the current gradient in place instead of cross-fading to an empty layer.
 - The full player header carries only close and track options; the track title belongs under the artwork.
 - The phone companion sheet is dismissed by tapping the player around it, so it carries no close cross; the 900 px+ side panel keeps one.
-- Light theme hides Home's lamp and dims the player's wash, because daylight is already the light source.
+- Light theme hides Home's lamp and dims the player's light, because daylight is already the light source.
 
 ## Theme compatibility
 
