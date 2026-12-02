@@ -140,3 +140,18 @@ test('a signed-out first paint keeps the login screen', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraAuthed)).toBeUndefined();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraGuest)).toBe('1');
 });
+
+test('the overlays the app chunk styles stay closed until its CSS lands', async ({ page }) => {
+  /* Their hiding rules ship with the app chunk, which lands after the first
+     paint. Stalled here, they used to paint as raw markup in that window. */
+  await routeColdBoot(page, () => Promise.resolve(payload));
+  await page.route(/\/src\/styles\/main\.css|\/assets\/app-[^/]*\.css/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return route.continue();
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  for (const id of ['#fullPlayerOverlay', '#trackSheetOverlay', '#settingsModal', '#aboutModal', '#helpOverlay', '#nameModal', '#logoutOverlay', '#playlistModal']) {
+    await expect(page.locator(id), `${id} while the app CSS is in flight`).not.toBeVisible();
+  }
+  await expect.poll(() => page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('#homeMainView, .app-container, .welcome-screen')?.id || 'none')).toBe('homeMainView');
+});

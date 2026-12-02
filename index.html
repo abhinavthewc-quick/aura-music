@@ -11,7 +11,13 @@ html{background:#000;color-scheme:dark}html.aura-loading,html.aura-loading body{
 /* Which of the two first screens the visitor gets is decided by the session
    script above, in the document: a signed-in paint is Home, a guest paint is
    the sign-in overlay with the app shell kept out of layout entirely. */
-html[data-aura-authed] .welcome-screen{display:none}html[data-aura-guest] .app-container{display:none}</style>
+html[data-aura-authed] .welcome-screen{display:none}html[data-aura-guest] .app-container{display:none}
+ /* Closed states for the overlays whose full CSS travels with the app chunk:
+    without these they paint as raw markup between the first paint and the
+    bundle — the splash used to sit over exactly that window. The app sheets
+    re-state every rule here and open them with .active, which outranks this. */
+ .modal-overlay,.help-overlay,.name-modal{display:none}
+ .playlist-modal,.playlist-picker,.track-sheet-overlay,.full-player-overlay{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none}</style>
 <script>try{if(localStorage.getItem('auraTheme')==='light')document.documentElement.classList.add('light-theme');}catch(e){}</script>
 <link rel="stylesheet" href="/src/styles/critical.css">
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">

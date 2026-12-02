@@ -30,3 +30,15 @@ test('nothing is drawn in front of the page while it loads', () => {
   expect(html).not.toContain('aura-splash');
   expect(html).not.toContain('auraLiquidCanvas');
 });
+
+test('overlays whose sheet travels with the app chunk start closed', () => {
+  /* Their hiding rules used to live only in the app chunk's CSS, which arrives
+     after the first paint — so the modals, the track sheet and the full player
+     painted as raw markup in that window. The guard must close them itself. */
+  const guard = html.slice(html.indexOf('<style id="aura-first-paint">'), html.indexOf('</style>', html.indexOf('<style id="aura-first-paint">')));
+  expect(guard).toContain('.modal-overlay,.help-overlay,.name-modal{display:none}');
+  expect(guard).toContain('.playlist-modal,.playlist-picker,.track-sheet-overlay,.full-player-overlay{position:fixed;inset:0;visibility:hidden;opacity:0;pointer-events:none}');
+  /* The closed full player must not be display:none: the app sheet opens it by
+     flipping visibility and opacity only. */
+  expect(guard).not.toContain('.full-player-overlay{display:none');
+});
