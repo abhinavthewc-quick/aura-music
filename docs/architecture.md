@@ -55,10 +55,11 @@ Pages redirects `*.html` to the clean URL (e.g. `/rooms.html` → 308 →
 
 ```text
 index.html
-  ├─ inline loader CSS + theme bootstrap (reads localStorage auraTheme)
-  ├─ main.css (tokens/base, shell, content, player, overlays and responsive owners)
+  ├─ first-paint CSS (app colour + which screen the session gets) and theme bootstrap
+  ├─ critical.css, inlined by the build (tokens/base, shell, content, player,
+  │  overlays and responsive owners) — parsed before the entry script and the markup
   └─ /src/main.ts
-       ├─ ./ui/loader        orb canvas + intro loader
+       ├─ ./ui/loader        orb canvas for the in-app loading states
        ├─ ./app              session, greeting, local tracks, catalogue, deep link
        ├─ ./expose           publishes inline-handler functions on globalThis
        ├─ ./ui/login         Google / local sign-in UI

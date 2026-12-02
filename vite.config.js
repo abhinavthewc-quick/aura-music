@@ -5,8 +5,12 @@ import { fileURLToPath, URL } from 'node:url';
    the browser wait for a second round trip (and race the module script for
    bandwidth) before it could paint anything; inlining the built CSS lets the
    document carry its own styles. Vite has already rewritten the font URLs to
-   hashed assets, so the inlined copy needs no further processing. Returns the
-   HTML unchanged for the admin and rooms pages, which keep separate sheets. */
+   hashed assets, so the inlined copy needs no further processing.
+   The link sits directly after <head>, so the sheet is inlined in the first
+   bytes of the document: a cold load parses its styles before it parses any
+   markup, and a browser that paints from a partial parse never sees bare HTML.
+   Returns the HTML unchanged for the admin and rooms pages, which keep
+   separate sheets. */
 function inlineLandingCss() {
   return {
     name: 'aura-inline-landing-css',
@@ -14,15 +18,25 @@ function inlineLandingCss() {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        if (!ctx.bundle || !html.includes('id="auraLoader"')) return html;
+        if (!ctx.bundle || !html.includes('id="welcomeScreen"')) return html;
+        let inlined = '';
         for (const [file, asset] of Object.entries(ctx.bundle)) {
           if (!file.endsWith('.css') || asset.type !== 'asset') continue;
           const link = new RegExp(`<link[^>]*rel="stylesheet"[^>]*href="/${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"[^>]*>`);
           if (!link.test(html)) continue;
-          html = html.replace(link, `<style>${String(asset.source)}</style>`);
+          html = html.replace(link, '');
+          inlined += `<style>${String(asset.source)}</style>`;
           delete ctx.bundle[file];
         }
-        return html;
+        /* Not where the link was: right behind the first-paint guard, so the
+           sheet is parsed before the entry script, the preloads and the markup.
+           Vite injects those at the front of <head>, and a stylesheet that
+           arrives after them is a stylesheet the first paint did not wait for. */
+        if (!inlined) return html;
+        const anchor = html.indexOf('</style>', html.indexOf('<style id="aura-first-paint">'));
+        if (anchor === -1) return html + inlined;
+        const at = anchor + '</style>'.length;
+        return html.slice(0, at) + inlined + html.slice(at);
       },
     },
   };

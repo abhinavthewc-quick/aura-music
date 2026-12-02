@@ -15,7 +15,6 @@ for (const width of [390, 1440]) {
       localStorage.setItem('aura_play_counts_v1',JSON.stringify({'3':5,'1':2}));
     },history);
     await page.reload();
-    await expect(page.locator('#auraLoader')).toHaveCount(0);
     const cards = page.locator('#recentScroll .recent-card');
     await expect(cards).toHaveCount(2);
     await cards.first().scrollIntoViewIfNeeded();
@@ -94,8 +93,11 @@ test('working artwork from a fresh root upload remains visible before playback',
     localStorage.setItem('recentlyPlayed',JSON.stringify([{id:1,title:'Alpha',artist:'Aura Test',img:root}]));
   },root);
   await page.reload();
-  await expect(page.locator('#auraLoader')).toHaveCount(0);
+  /* The reload puts nothing in front of the page, so wait for the app itself
+     rather than for a cover that used to be dismissed. */
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraReady)).toBe('1');
   const image = page.locator('#recentScroll .recent-card img');
+  await expect(image).toHaveCount(1);
   await image.scrollIntoViewIfNeeded();
   await expect(image).toHaveAttribute('src',root);
   await expect.poll(() => image.evaluate((img:HTMLImageElement) => img.naturalWidth)).toBe(1);

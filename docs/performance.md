@@ -732,3 +732,25 @@ cd tooling && npx playwright test --config playwright.config.ts -g warm
 - A warm request must never be issued while `document.hidden`, with Save-Data,
   or on 2G. Those guards are what keep the optimisation from costing a listener
   data they did not choose to spend.
+
+## 2026-12-02: the intro is gone
+
+Everything above about the splash describes code that no longer exists. The
+splash was a fallback for a boot with nothing to show, and the document has had
+something to show for a while: its own stylesheet, the skeleton rails and, for a
+signed-in visitor, the Home shell. So the intro was removed rather than tuned,
+and a cold load now goes from the browser's first paint straight to the page.
+
+Two things had to move for that to be honest:
+
+- **The sheet is parsed before the markup.** `critical.css` inlined where its
+  `<link>` used to sit, at the end of a 157 kB head, behind the preloads Vite
+  injects at the front. It now lands directly behind the first-paint guard, so a
+  cold load parses 149 kB of CSS before it parses the page, and a browser that
+  paints from a partial parse has styles to paint with.
+- **The first byte is already the app's colour.** A four-line `<style>` sets the
+  document background (and which first screen the session gets) before anything
+  else is parsed, so the first paint is black, never a white canvas.
+
+The renderer behind the splash (`liquid-glass-logo-renderer` + shaders, ~51 kB
+of chunk) went with it; the in-app orb in `src/ui/loader.ts` stayed.
