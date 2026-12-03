@@ -10,7 +10,11 @@
 .nav-fab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .side-menu { position: fixed; z-index: 1200; inset: 0; display: none; background: var(--overlay-scrim); }
 .side-menu-content { width: min(320px, 86vw); height: 100%; overflow-y: auto; padding: calc(28px + var(--safe-top)) 20px calc(28px + var(--safe-bottom)); border-right: 1px solid var(--line); background: var(--surface-1); color: var(--text); }
-.side-menu-content h3 { margin-bottom: 20px; font-size: 22px; font-weight: 600; }
+.side-menu-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.side-menu-close { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 40px; margin-left: -8px; border: 0; border-radius: 50%; background: transparent; color: var(--text); font-size: 20px; cursor: pointer; }
+.side-menu-close:hover { background: var(--hover); }
+.side-menu-logo { display: block; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; object-fit: cover; }
+.side-menu-brand { color: var(--text); font: 600 20px/1.2 var(--font-brand); letter-spacing: .02em; }
 .menu-item { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 10px 8px; border-radius: var(--radius-xs); color: var(--text); font-size: 14px; text-decoration: none; cursor: pointer; }
 .menu-item:hover { background: var(--hover); }
 .menu-item i { flex: 0 0 20px; width: 20px; color: var(--text-sub); font-size: 16px; text-align: center; }

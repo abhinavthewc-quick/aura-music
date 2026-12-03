@@ -229,7 +229,11 @@ try {
 
   <div class="side-menu" id="sideMenu" onclick="if(event.target.id==='sideMenu')this.style.display='none'">
     <div class="side-menu-content">
-      <h3 style="color:var(--accent);margin-bottom:20px">Menu</h3>
+      <div class="side-menu-head">
+        <button class="side-menu-close" id="sideMenuCloseBtn" type="button" aria-label="Close menu"><i class="fa-solid fa-xmark"></i></button>
+        <img class="side-menu-logo" src="/aura-logo.png" alt="" width="36" height="36">
+        <span class="side-menu-brand">Aura Music</span>
+      </div>
       <p id="themeToggleBtn" class="menu-item" role="button" tabindex="0"><i class="fa-solid fa-sun" id="themeIcon"></i> <span id="themeLabel">Light Mode</span></p>
       <p id="fullscreenToggleBtn" class="menu-item" role="button" tabindex="0" aria-pressed="false"><i class="fa-solid fa-expand" id="fullscreenIcon"></i> <span id="fullscreenLabel">Full screen</span></p>
       <a class="menu-item menu-item-link" id="roomsMenuLink" href="/rooms">

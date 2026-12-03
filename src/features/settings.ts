@@ -135,6 +135,9 @@ import { clearCloudSession } from '../core/user-account';
           try{localStorage.setItem(K,c?'1':'0');}catch(e){}
         });
       }
+      const sideMenu = document.getElementById('sideMenu');
+      const closeBtn = document.getElementById('sideMenuCloseBtn');
+      if(closeBtn && sideMenu) closeBtn.addEventListener('click',()=>{ sideMenu.style.display='none'; });
       document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeHelp(); });
     })();
     export function openHelp(){ const h=document.getElementById('helpOverlay'); if(!h) return; h.classList.add('open'); h.setAttribute('aria-hidden','false'); }
