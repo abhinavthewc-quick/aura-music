@@ -48,6 +48,42 @@ import { clearCloudSession } from '../core/user-account';
     applyTheme(document.body.classList.contains('light-theme'), false);
 
 
+    /* Full screen — request browser fullscreen on the whole document so the
+       URL bar and the browser's top chrome disappear; toggles off to exit.
+       On/off state mirrors the "Light mode" menu item. */
+    const fsRoot = document.documentElement;
+    function isFullscreen(){ return !!document.fullscreenElement; }
+    function fullscreenSupported(){ return !!(document.fullscreenEnabled && fsRoot.requestFullscreen); }
+    function updateFullscreenUI(){
+      const on = isFullscreen();
+      const menu = $('fullscreenToggleBtn') as HTMLElement | null;
+      const label = $('fullscreenLabel');
+      if(menu) menu.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if(label) label.textContent = on ? 'Full screen on' : 'Full screen';
+      const desktop = document.getElementById('fullscreenToggleBtnDesktop');
+      const desktopLabel = document.getElementById('fullscreenDesktopLabel');
+      if(desktop) desktop.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if(desktopLabel) desktopLabel.textContent = on ? 'Full screen on' : 'Full screen';
+    }
+    const fullscreenBtn = $('fullscreenToggleBtn') as HTMLElement | null;
+    if(fullscreenBtn){
+      fullscreenBtn.setAttribute('aria-disabled', fullscreenSupported() ? 'false' : 'true');
+      fullscreenBtn.onclick = async () => {
+        if(!fullscreenSupported()){ toast('Full screen is not available in this browser.', 'triangle-exclamation'); return; }
+        try {
+          if(isFullscreen()) await document.exitFullscreen();
+          else await fsRoot.requestFullscreen();
+        } catch(e){
+          toast('Could not enter full screen.', 'triangle-exclamation');
+        }
+        updateFullscreenUI();
+      };
+    }
+    document.addEventListener('fullscreenchange', updateFullscreenUI);
+    document.addEventListener('fullscreenerror', updateFullscreenUI);
+    updateFullscreenUI();
+
+
     /* Interactive Settings */
     export const AURA_SETTINGS_KEY='auraSettings_v1';
     export const defaultAuraSettings={autoplayNext:true,rememberVolume:true,reduceMotion:false};
