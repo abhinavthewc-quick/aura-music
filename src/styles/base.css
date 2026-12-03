@@ -22,6 +22,10 @@ html:has(body.np-open), html:has(body.np-track-open) { overflow: hidden; }
 /* The side drawer covers the page; freeze the page behind it (the drawer
    itself still scrolls independently). */
 body.menu-open, html:has(body.menu-open) { overflow: hidden; }
+/* Profile card and its change-name modal float over the page, so the page
+   behind them must stay put too. */
+html:has(#profilePopover.active), body:has(#profilePopover.active),
+html:has(#nameModal.active), body:has(#nameModal.active) { overflow: hidden; }
 
 .glass-btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface-2); color: var(--text); transition: background-color var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast); }
 .glass-btn:hover:not(:disabled) { background: var(--surface-3); }
