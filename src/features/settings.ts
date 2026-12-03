@@ -138,6 +138,13 @@ import { clearCloudSession } from '../core/user-account';
       const sideMenu = document.getElementById('sideMenu');
       const closeBtn = document.getElementById('sideMenuCloseBtn');
       if(closeBtn && sideMenu) closeBtn.addEventListener('click',()=>{ sideMenu.style.display='none'; });
+      /* The drawer is opened from inline handlers in several places; watching
+         its style keeps the page scroll lock in sync with every open/close. */
+      if(sideMenu){
+        const syncMenuLock=()=>document.body.classList.toggle('menu-open', getComputedStyle(sideMenu).display!=='none');
+        new MutationObserver(syncMenuLock).observe(sideMenu,{attributes:true,attributeFilter:['style']});
+        syncMenuLock();
+      }
       document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeHelp(); });
     })();
     export function openHelp(){ const h=document.getElementById('helpOverlay'); if(!h) return; h.classList.add('open'); h.setAttribute('aria-hidden','false'); }
