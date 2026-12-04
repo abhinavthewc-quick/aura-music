@@ -856,6 +856,14 @@ try {
         <p id="audioVersionStatus" role="status" aria-live="polite" hidden></p>
       </div>
       <div class="full-seek-slider-wrap">
+        <div class="full-wave" id="fullWave" aria-hidden="true">
+          <svg class="full-wave-svg" viewBox="0 0 100 20" preserveAspectRatio="none">
+            <defs><clipPath id="fullWaveClip"><rect id="fullWaveClipRect" x="0" y="0" width="0" height="20"></rect></clipPath></defs>
+            <path class="full-wave-rest" d="M0 10 H100" vector-effect="non-scaling-stroke"></path>
+            <path class="full-wave-played" id="fullWavePlayed" clip-path="url(#fullWaveClip)" vector-effect="non-scaling-stroke"></path>
+          </svg>
+          <span class="full-wave-head" id="fullWaveHead"></span>
+        </div>
         <input type="range" id="fullSeekSlider" class="full-seek-slider" value="0" min="0" max="100" aria-label="Seek within track">
       </div>
       <div class="full-seek-times"><span id="fullCurrentTime">0:00</span><span id="fullDurationTime">0:00</span></div>

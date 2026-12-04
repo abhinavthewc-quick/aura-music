@@ -1031,12 +1031,13 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       if(!auraYTPlayer || document.hidden) return;
       try{
         const d=auraYTPlayer.getDuration()||0, c=auraYTPlayer.getCurrentTime()||0;
-        if(d){ if(!fullSeekDragging) $('fullSeekSlider').value=(c/d)*100; $('fullCurrentTime').textContent=fmt(c); $('fullDurationTime').textContent=fmt(d); }
+        if(d){ const ytPct=(c/d)*100; if(!fullSeekDragging) $('fullSeekSlider').value=ytPct; (window as any).__auraMiniProgress?.apply?.(ytPct); $('fullCurrentTime').textContent=fmt(c); $('fullDurationTime').textContent=fmt(d); }
         // updateLyricsProgress handled by lyrics sync loop
       }catch(e){}
     },1000); // Reduced from 500ms to 1000ms for mobile performance
     $('fullSeekSlider').oninput=()=>{
       const pct=Number($('fullSeekSlider').value)||0;
+      (window as any).__auraMiniProgress?.apply?.(pct);
       if(auraYTPlayer){
         try{
           const d=auraYTPlayer.getDuration();

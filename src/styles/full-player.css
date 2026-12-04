@@ -40,13 +40,17 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .16; }
 .full-player-meta .like-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 20px; }
 .full-player-meta .like-btn:hover { background: var(--hover); }
 .full-player-meta .like-btn.active { color: var(--accent); }
-.full-seek-slider-wrap { display: flex; align-items: center; margin-top: 24px; }
-.full-seek-slider { appearance: none; position: relative; width: 100%; height: var(--tap); margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.full-seek-slider::-webkit-slider-runnable-track { height: 8px; overflow: hidden; border-radius: var(--radius-pill); background: var(--line-strong); }
-.full-seek-slider::-webkit-slider-thumb { appearance: none; width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--text); box-shadow: -1000px 0 0 996px var(--text); }
-.full-seek-slider::-moz-range-track { height: 8px; background: var(--line-strong); }
-.full-seek-slider::-moz-range-progress { height: 8px; background: var(--text); }
-.full-seek-slider::-moz-range-thumb { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--text); }
+/* The seek line is a wave: the listened part undulates under the playhead,
+   the rest stays a quiet straight rail. The native range stays on top
+   (transparent) so keyboard and pointer seeking keep working as before. */
+.full-seek-slider-wrap { position: relative; display: flex; align-items: center; height: var(--tap); margin-top: 24px; }
+.full-wave { position: absolute; inset: 0; display: flex; align-items: center; border-radius: var(--radius-xs); pointer-events: none; }
+.full-wave-svg { display: block; width: 100%; height: 22px; overflow: visible; }
+.full-wave-rest { fill: none; stroke: var(--line-strong); stroke-width: 2.5; stroke-linecap: round; clip-path: inset(0 0 0 var(--wave-pct, 0%)); }
+.full-wave-played { fill: none; stroke: var(--text); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.full-wave-head { position: absolute; top: 50%; left: var(--wave-pct, 0%); width: 4px; height: 16px; border-radius: var(--radius-pill); background: var(--text); transform: translate(-50%, -50%); }
+.full-seek-slider-wrap:has(.full-seek-slider:focus-visible) .full-wave { outline: 2px solid var(--accent); outline-offset: 4px; }
+.full-seek-slider { appearance: none; position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; opacity: 0; cursor: pointer; }
 .full-seek-times { display: flex; justify-content: space-between; margin-top: 8px; color: var(--text-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
 .full-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .full-ctrl-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 20px; }
