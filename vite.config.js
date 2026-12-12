@@ -18,6 +18,9 @@ function inlineLandingCss() {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
+        /* The landing page is the only entry that inlines its sheet; check for
+           a marker that ships in index.html rather than the loader (which no
+           longer exists). */
         if (!ctx.bundle || !html.includes('id="welcomeScreen"')) return html;
         let inlined = '';
         for (const [file, asset] of Object.entries(ctx.bundle)) {

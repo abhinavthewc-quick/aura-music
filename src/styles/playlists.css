@@ -32,7 +32,10 @@
 .pl-link:hover { background: var(--hover); color: var(--text); }
 .pl-link i { width: 18px; flex: 0 0 18px; text-align: center; }
 .pl-link span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pl-link.pl-new { color: var(--accent); }
+.pl-link.pl-new { justify-content: center; gap: 10px; width: calc(100% - 16px); min-height: 48px; margin: 14px 8px 4px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 600; }
+.pl-link.pl-new:hover { background: var(--surface-3); color: var(--text); }
+.pl-link.pl-new i { width: 18px; height: 18px; flex: 0 0 18px; font-size: 16px; }
+.pl-link.pl-new span { flex: 0 0 auto; }
 .drawer-playlists { max-height: 40dvh; overflow-y: auto; }
 @media (min-width: 900px) { .drawer-playlists { display: none; } }
 

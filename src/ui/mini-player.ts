@@ -90,6 +90,21 @@ import { state } from '../core/state';
     else { overlay.classList.add('active'); try{ renderUpNext(); }catch(_){} }
   };
 
+  /* ---- waveform seek line ---- */
+  /* A smooth sine-like path spans the whole rail. Progress only decides how
+     much of it is revealed, so the wave keeps a stable shape while playing. */
+  const wave = $('fullWave'), wavePlayed = $('fullWavePlayed'), waveClip = $('fullWaveClipRect');
+  (function buildWave(){
+    if(!wavePlayed) return;
+    const cycles = 12, step = 100 / (cycles * 2);
+    let d = 'M0 10';
+    for(let i = 0; i < cycles * 2; i ++){
+      const mid = step * (i + .5), end = step * (i + 1);
+      d += ` Q ${mid.toFixed(2)} ${i % 2 ? 18 : 2} ${end.toFixed(2)} 10`;
+    }
+    wavePlayed.setAttribute('d', d);
+  })();
+
   /* ---- seek line ---- */
   const seek = $('miniSeek'), fullSeek = $('fullSeekSlider');
   /* Same drag guard as the big player: the 250ms sync below must not overwrite
@@ -105,6 +120,8 @@ import { state } from '../core/state';
   const edgeFill = $('miniEdgeFill');
   let edgeDragActive = false;
   function applyMiniProgress(pct, animate=true){
+    if(wave) wave.style.setProperty('--wave-pct', pct + '%');
+    if(waveClip) waveClip.setAttribute('width', String(Math.max(0, Math.min(100, pct))));
     if(miniProgressFill && miniProgressTrack){
       miniProgressFill.style.transition = animate ? 'transform .1s linear' : 'none';
       miniProgressFill.style.transform = `scaleX(${pct / 100})`;

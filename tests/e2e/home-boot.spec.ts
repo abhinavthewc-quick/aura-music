@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-/* The hand-off from the logo reveal to a populated Home.
+/* Straight to a populated Home: no intro, no skeleton flash of empty copy.
    A cold visitor used to land on "No library tracks are available yet…" and
    "Loading artists…" while the bucket was listed in the browser. The document
    now ships skeleton rails and /api/catalog answers with one cached payload. */
@@ -76,22 +76,22 @@ test('a failing catalogue Function falls back to the bucket listing without a fa
   await expect(page.locator('#ytmQuickGrid .skeleton-block')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
-/* Nothing sits in front of the page while it loads. The document carries its
-   own stylesheet and the skeleton rails, so the first paint is the page itself;
-   there is no intro to reveal, cover or dismiss on any connection. */
+/* There is no intro screen at all: signed-in visitors land straight on Home,
+   regardless of connection speed or how long the catalogue takes. */
 
-test('a fast boot paints Home with nothing in front of it', async ({ page }) => {
+test('a fast boot goes straight to Home with no splash', async ({ page }) => {
   await routeColdBoot(page, async () => payload);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#ytmQuickGrid .ytm-track-card:not([aria-hidden])')).toHaveCount(2, { timeout: 15_000 });
   await expect(page.locator('#auraLoader')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraSplash)).toBeUndefined();
   await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('aura-loading'))).toBe(false);
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraReady)).toBe('1');
 });
 
-test('a slow connection still paints the page directly, and the middle of the screen is the app', async ({ page }) => {
-  await routeColdBoot(page, async () => new Promise(() => {}));
+test('a slow connection still paints Home with no splash', async ({ page }) => {
+  await routeColdBoot(page, async () => payload);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'connection', {
       configurable: true,
@@ -100,15 +100,25 @@ test('a slow connection still paints the page directly, and the middle of the sc
   });
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  /* The rails are in the document, so there is a page to look at while the
-     catalogue is still in flight — and nothing is drawn over it. */
-  await expect(page.locator('#ytmQuickGrid .ytm-track-card').first()).toBeVisible();
-  await expect.poll(async () => page.evaluate(() => {
-    const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-    return el ? (el.closest('#homeMainView, .app-container') ? 'app' : `overlay:${el.id || el.className}`) : 'none';
-  })).toBe('app');
   await expect(page.locator('#auraLoader')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => document.documentElement.hasAttribute('data-aura-splash'))).toBe(false);
+  await expect(page.locator('#homeMainView')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.auraSplash)).toBeUndefined();
+  await expect(page.locator('#ytmQuickGrid .ytm-track-card:not([aria-hidden])')).toHaveCount(2);
+});
+
+test('a slow catalogue keeps Home visible with skeletons and no cover', async ({ page }) => {
+  let release: (value: any) => void = () => {};
+  const gate = new Promise((resolve) => { release = resolve; });
+  await routeColdBoot(page, () => gate as Promise<any>);
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#auraLoader')).toHaveCount(0);
+  await expect(page.locator('#homeMainView')).toBeVisible();
+  await expect(page.locator('#ytmQuickGrid .ytm-track-card[aria-hidden="true"]')).toHaveCount(12);
+  await expect(page.evaluate(() => (globalThis as any).state.songs.length)).resolves.toBe(0);
+
+  release(payload);
+  await expect(page.locator('#ytmQuickGrid .ytm-track-card:not([aria-hidden])')).toHaveCount(2);
 });
 
 /* The login overlay is hidden at parse time for signed-in visitors, so the

@@ -48,6 +48,57 @@ import { clearCloudSession } from '../core/user-account';
     applyTheme(document.body.classList.contains('light-theme'), false);
 
 
+    /* Full screen — request browser fullscreen on the whole document so the
+       URL bar and the browser's top chrome disappear. The choice is persisted
+       like "Light mode": it turns back on the next time you open Aura, and
+       only an explicit toggle-off (or no longer being supported) turns it off. */
+    const FS_KEY = 'auraFullscreen';
+    const fsRoot = document.documentElement;
+    function isFullscreen(){ return !!document.fullscreenElement; }
+    function fullscreenSupported(){ return !!(document.fullscreenEnabled && fsRoot.requestFullscreen); }
+    function fullscreenPref(){ try { return localStorage.getItem(FS_KEY)==='1'; } catch(e){ return false; } }
+    function setFullscreenPref(on){ try { localStorage.setItem(FS_KEY, on ? '1' : '0'); } catch(e){} updateFullscreenUI(); }
+    function updateFullscreenUI(){
+      const on = fullscreenPref();
+      const menu = $('fullscreenToggleBtn') as HTMLElement | null;
+      const label = $('fullscreenLabel');
+      if(menu) menu.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if(label) label.textContent = on ? 'Full screen on' : 'Full screen';
+      const desktop = document.getElementById('fullscreenToggleBtnDesktop');
+      const desktopLabel = document.getElementById('fullscreenDesktopLabel');
+      if(desktop) desktop.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if(desktopLabel) desktopLabel.textContent = on ? 'Full screen on' : 'Full screen';
+    }
+    /* Browsers require a user gesture; attempt now and retry once on the next. */
+    function restoreFullscreen(){ if(!fullscreenSupported() || !fullscreenPref() || isFullscreen()) return; fsRoot.requestFullscreen().catch(()=>{}); }
+    const fullscreenBtn = $('fullscreenToggleBtn') as HTMLElement | null;
+    if(fullscreenBtn){
+      fullscreenBtn.setAttribute('aria-disabled', fullscreenSupported() ? 'false' : 'true');
+      fullscreenBtn.onclick = async () => {
+        if(!fullscreenSupported()){ toast('Full screen is not available in this browser.', 'triangle-exclamation'); return; }
+        if(fullscreenPref()){ /* turn it off */
+          try { if(isFullscreen()) await document.exitFullscreen(); } catch(e){}
+          setFullscreenPref(false);
+        } else { /* turn it on */
+          try { await fsRoot.requestFullscreen(); setFullscreenPref(true); }
+          catch(e){ toast('Could not enter full screen.', 'triangle-exclamation'); }
+        }
+      };
+    }
+    document.addEventListener('fullscreenchange', updateFullscreenUI);
+    document.addEventListener('fullscreenerror', updateFullscreenUI);
+    /* A saved "on" re-applies when you come back; the preference is not cleared
+       if the browser blocks it, so it can still retry on interaction. */
+    restoreFullscreen();
+    if(fullscreenPref()){
+      const once=()=>{ restoreFullscreen(); document.removeEventListener('click',once); document.removeEventListener('keydown',once); document.removeEventListener('touchstart',once); };
+      document.addEventListener('click',once);
+      document.addEventListener('keydown',once);
+      document.addEventListener('touchstart',once);
+    }
+    updateFullscreenUI();
+
+
     /* Interactive Settings */
     export const AURA_SETTINGS_KEY='auraSettings_v1';
     export const defaultAuraSettings={autoplayNext:true,rememberVolume:true,reduceMotion:false};
@@ -83,6 +134,16 @@ import { clearCloudSession } from '../core/user-account';
           t.setAttribute('aria-expanded', String(!c));
           try{localStorage.setItem(K,c?'1':'0');}catch(e){}
         });
+      }
+      const sideMenu = document.getElementById('sideMenu');
+      const closeBtn = document.getElementById('sideMenuCloseBtn');
+      if(closeBtn && sideMenu) closeBtn.addEventListener('click',()=>{ sideMenu.style.display='none'; });
+      /* The drawer is opened from inline handlers in several places; watching
+         its style keeps the page scroll lock in sync with every open/close. */
+      if(sideMenu){
+        const syncMenuLock=()=>document.body.classList.toggle('menu-open', getComputedStyle(sideMenu).display!=='none');
+        new MutationObserver(syncMenuLock).observe(sideMenu,{attributes:true,attributeFilter:['style']});
+        syncMenuLock();
       }
       document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeHelp(); });
     })();

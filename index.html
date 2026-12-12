@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="aura-loading">
+<html lang="en">
 <head>
 <style id="aura-first-paint">/* The first bytes of the document carry two decisions, because they decide
    what the very first paint looks like: the page is already the app's colour,
@@ -7,7 +7,7 @@
    used to stream the whole sheet at the end of a 157 kB head, so a browser that
    paints from a partial parse showed the homepage as bare markup until the last
    of it arrived. Nothing here depends on the bundle. */
-html{background:#000;color-scheme:dark}html.aura-loading,html.aura-loading body{overflow:hidden}html.light-theme{background:#e2e2e5;color-scheme:light}
+html{background:#000;color-scheme:dark}html.light-theme{background:#e2e2e5;color-scheme:light}
 /* Which of the two first screens the visitor gets is decided by the session
    script above, in the document: a signed-in paint is Home, a guest paint is
    the sign-in overlay with the app shell kept out of layout entirely. */
@@ -23,8 +23,8 @@ html[data-aura-authed] .welcome-screen{display:none}html[data-aura-guest] .app-c
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>
 /* Catalogue prefetch, first thing in the document: the request leaves before
-   the inline loader styles and the bundled CSS are even parsed, so the home
-   rails are ready around the end of the logo reveal instead of seconds after
+   the inlined styles and the bundled CSS are even parsed, so the home rails
+   are populated by the time the app chunk takes over instead of seconds after
    it. Only signed-in visitors need it — the welcome screen does not.
    `fetchCatalog()` in src/core/catalog.ts adopts this promise. */
 try {
@@ -40,9 +40,8 @@ try {
    runs once the bundle has loaded. On a cold visit that was a visible flash of
    the sign-in screen before Home (reloads were fast enough to hide it). Resolve
    the session here, before the body exists, so the first paint is already the
-   app. Signed-in visitors are marked before the stylesheet is parsed and the
-   scroll lock is released: a fallback splash must not cover an app that is
-   already showing. */
+   app. Signed-in visitors are marked before the stylesheet is parsed, so the
+   first paint is the Home shell with no intervening screen. */
 try {
   var authed = false;
   try {
@@ -51,24 +50,10 @@ try {
   } catch (e2) {}
   if (authed) {
     document.documentElement.setAttribute('data-aura-authed', '1');
-    document.documentElement.classList.remove('aura-loading');
   } else {
     document.documentElement.setAttribute('data-aura-guest', '1');
   }
 } catch (e) {}
-</script>
-
-<script>
-/* Boot hand-off. Nothing sits in front of the page while it loads: the document
-   already carries its own stylesheet and the skeleton rails, so the first paint
-   is the page itself. This script's only job is to release the scroll lock for
-   a bundle that never arrives. */
-(function () {
-  var d = document.documentElement;
-  function release() { d.classList.remove('aura-loading'); }
-  document.addEventListener('aura:ready', release);
-  setTimeout(release, 6000);
-})();
 </script>
 <!-- Fonts, icons and component styles are inlined into this document at
        build time (inlineLandingCss in vite.config.js), so the first paint needs
@@ -262,19 +247,24 @@ try {
 
   <div class="side-menu" id="sideMenu" onclick="if(event.target.id==='sideMenu')this.style.display='none'">
     <div class="side-menu-content">
-      <h3 style="color:var(--accent);margin-bottom:20px">Menu</h3>
+      <div class="side-menu-head">
+        <button class="side-menu-close" id="sideMenuCloseBtn" type="button" aria-label="Close menu"><i class="fa-solid fa-xmark"></i></button>
+        <img class="side-menu-logo" src="/aura-logo.png" alt="" width="36" height="36">
+        <span class="side-menu-brand">Aura Music</span>
+      </div>
       <p id="themeToggleBtn" class="menu-item" role="button" tabindex="0"><i class="fa-solid fa-sun" id="themeIcon"></i> <span id="themeLabel">Light Mode</span></p>
+      <p id="fullscreenToggleBtn" class="menu-item" role="button" tabindex="0" aria-pressed="false"><i class="fa-solid fa-expand" id="fullscreenIcon"></i> <span id="fullscreenLabel">Full screen</span></p>
       <a class="menu-item menu-item-link" id="roomsMenuLink" href="/rooms">
         <i class="fa-solid fa-headphones"></i> Listen together
         <span class="room-link-dot" aria-hidden="true"></span>
       </a>
-      <p class="menu-item" id="openSettingsBtn" role="button" tabindex="0"><i class="fa-solid fa-sliders"></i> Settings</p>
       <p class="menu-item" id="openEffectsBtn" role="button" tabindex="0"><i class="fa-solid fa-wand-magic-sparkles"></i> Effects</p>
-      <p class="menu-item" id="openAboutBtn" role="button" tabindex="0"><i class="fa-solid fa-circle-info"></i> About</p>
-      <p class="menu-item" role="button" tabindex="0" onclick="document.getElementById('sideMenu').style.display='none';openHelp()"><i class="fa-solid fa-circle-question"></i> Help</p>
       <div class="menu-divider"></div>
       <div class="drawer-playlists" id="drawerPlaylists"></div>
       <div class="menu-divider"></div>
+      <p class="menu-item" id="openSettingsBtn" role="button" tabindex="0"><i class="fa-solid fa-sliders"></i> Settings</p>
+      <p class="menu-item" id="openAboutBtn" role="button" tabindex="0"><i class="fa-solid fa-circle-info"></i> About</p>
+      <p class="menu-item" role="button" tabindex="0" onclick="document.getElementById('sideMenu').style.display='none';openHelp()"><i class="fa-solid fa-circle-question"></i> Help</p>
       <p class="menu-item menu-item-danger" id="logoutBtn" role="button" tabindex="0" onclick="logoutUser()"><i class="fa-solid fa-right-from-bracket"></i> Log out</p>
     </div>
   </div>
@@ -282,7 +272,7 @@ try {
   <div class="modal-overlay" id="aboutModal" role="dialog" aria-modal="true" aria-hidden="true">
     <div class="about-card">
       <button class="about-close" id="aboutCloseBtn" type="button" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-      <div class="about-logo"><img src="./src/assets/about-logo.jpg" alt="Aura Music logo" width="260" height="260" loading="lazy" decoding="async"></div>
+      <div class="about-logo"><img src="/aura-logo.png" alt="Aura Music logo" width="260" height="260" loading="lazy" decoding="async"></div>
       <h3>AURA Music</h3>
       <p class="about-version">Personal build · v1.0</p>
       <p class="about-desc">A personal music player and library — bring your own tracks, browse live radio, and layer ambient sound.</p>
@@ -349,7 +339,7 @@ try {
 
   <div class="app-container">
     <aside class="desktop-sidebar" id="desktopSidebar" aria-label="Desktop navigation">
-      <div class="desktop-brand"><button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Toggle menu" title="Menu"><i class="fa-solid fa-bars"></i></button><div class="desktop-brand-mark"><img src="./src/assets/brand-logo.webp" alt="" width="512" height="512" loading="lazy" decoding="async" fetchpriority="low"></div><div><strong>AURA</strong><span>MUSIC</span></div></div>
+      <div class="desktop-brand"><button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Toggle menu" title="Menu"><i class="fa-solid fa-bars"></i></button><div class="desktop-brand-mark"><img src="/aura-logo.png" alt="" width="512" height="512" loading="lazy" decoding="async" fetchpriority="low"></div><div><strong>AURA</strong><span>MUSIC</span></div></div>
       <div class="desktop-nav-label">Menu</div>
       <button type="button" class="desktop-nav-btn active" data-tab="tabHome" aria-label="Home" onclick="navClick(this,'tabHome')"><i class="fa-solid fa-house"></i><span>Home</span></button>
       <button type="button" class="desktop-nav-btn" data-tab="tabLibrary" aria-label="Library" onclick="navClick(this,'tabLibrary')"><i class="fa-solid fa-layer-group"></i><span>Library</span></button>
@@ -391,6 +381,7 @@ try {
       <div class="desktop-nav-label desktop-nav-label-lower">Preferences</div>
       <div class="desktop-settings-group" aria-label="App menu">
         <button class="desktop-nav-btn" type="button" onclick="document.getElementById('themeToggleBtn').click()"><i class="fa-solid fa-sun" id="desktopThemeIcon"></i><span id="desktopThemeLabel">Light mode</span></button>
+        <button class="desktop-nav-btn" type="button" id="fullscreenToggleBtnDesktop" aria-pressed="false" onclick="document.getElementById('fullscreenToggleBtn').click()"><i class="fa-solid fa-expand"></i><span id="fullscreenDesktopLabel">Full screen</span></button>
         <button class="desktop-nav-btn" type="button" onclick="openSettings()"><i class="fa-solid fa-sliders"></i><span>Settings</span></button>
         <button class="desktop-nav-btn" type="button" onclick="openEffects()"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Effects</span></button>
         <button class="desktop-nav-btn" type="button" onclick="openAbout()"><i class="fa-solid fa-circle-info"></i><span>About</span></button>
@@ -623,10 +614,10 @@ try {
 
         <div class="quick-grid" id="quickGrid"></div>
 
-        <div class="soundscape-card" onclick="openRadioEffectsTab()">
+        <div class="soundscape-card" onclick="openEffects()">
           <div class="soundscape-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
           <div class="soundscape-text"><b>Soundscape</b><span>Rain, fire, birds, cafe ambience, spatial &amp; muffle controls</span></div>
-          <button type="button" class="soundscape-btn" onclick="event.stopPropagation();openRadioEffectsTab()">Tune ambience</button>
+          <button type="button" class="soundscape-btn" onclick="event.stopPropagation();openEffects()">Tune ambience</button>
         </div>
 
         <div class="aura-picks">
@@ -883,6 +874,14 @@ try {
         <p id="audioVersionStatus" role="status" aria-live="polite" hidden></p>
       </div>
       <div class="full-seek-slider-wrap">
+        <div class="full-wave" id="fullWave" aria-hidden="true">
+          <svg class="full-wave-svg" viewBox="0 0 100 20" preserveAspectRatio="none">
+            <defs><clipPath id="fullWaveClip"><rect id="fullWaveClipRect" x="0" y="0" width="0" height="20"></rect></clipPath></defs>
+            <path class="full-wave-rest" d="M0 10 H100" vector-effect="non-scaling-stroke"></path>
+            <path class="full-wave-played" id="fullWavePlayed" clip-path="url(#fullWaveClip)" vector-effect="non-scaling-stroke"></path>
+          </svg>
+          <span class="full-wave-head" id="fullWaveHead"></span>
+        </div>
         <input type="range" id="fullSeekSlider" class="full-seek-slider" value="0" min="0" max="100" aria-label="Seek within track">
       </div>
       <div class="full-seek-times"><span id="fullCurrentTime">0:00</span><span id="fullDurationTime">0:00</span></div>

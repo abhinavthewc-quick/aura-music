@@ -55,11 +55,12 @@ Pages redirects `*.html` to the clean URL (e.g. `/rooms.html` → 308 →
 
 ```text
 index.html
-  ├─ first-paint CSS (app colour + which screen the session gets) and theme bootstrap
-  ├─ critical.css, inlined by the build (tokens/base, shell, content, player,
-  │  overlays and responsive owners) — parsed before the entry script and the markup
+  ├─ first-paint CSS (app colour, closed overlay roots, which screen the
+  │  session gets) and theme bootstrap
+  ├─ critical.css, inlined by the build (fonts, tokens, shell, nav, login,
+  │  home + document.css) — parsed before the entry script and the markup
   └─ /src/main.ts
-       ├─ ./ui/loader        orb canvas for the in-app loading states
+       ├─ ./ui/loader        orb canvas for in-app loading states
        ├─ ./app              session, greeting, local tracks, catalogue, deep link
        ├─ ./expose           publishes inline-handler functions on globalThis
        ├─ ./ui/login         Google / local sign-in UI

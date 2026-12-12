@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 .DS_Store
 *.local
@@ -34,3 +34,5 @@ blob-report/
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+
+.build/

@@ -1,31 +1,16 @@
 /* Artwork and its companion sheet. No overlay owns playback. */
-.fp-bg { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; background: var(--bg); }
-/* Ambient light. The cover is the only lamp in the room, so the light is built
-   the way a lamp behaves: it is brightest at the artwork, it bleeds outward in
-   soft shells, and it has died out completely before it reaches the edge of the
-   surface. Nothing here is a wash laid over the whole screen — the previous
-   version painted a full-bleed ramp, which read as coloured fog sitting behind
-   the interface.
-   Three stacked ellipses (core, spill, room) are enough for the falloff to look
-   continuous; each stop is small enough that no band shows on the dark field.
-   Everything is painted by CSS with the cover palette, so a phone gets exactly
-   the light the desktop player gets. */
-.fp-bg::before { content: ""; position: absolute; z-index: 0; inset: 0; background:
-    /* The core: the artwork's own colour, hot, sitting just under it. */
-    radial-gradient(31% 22% at var(--ambient-x) var(--ambient-y), rgba(var(--ambient-hi), .40) 0%, rgba(var(--ambient-hi), .345) 12%, rgba(var(--ambient-rgb), .25) 24%, rgba(var(--ambient-rgb), .185) 36%, rgba(var(--ambient-rgb), .14) 47%, rgba(var(--ambient-rgb), .095) 58%, rgba(var(--ambient-rgb), .06) 68%, rgba(var(--ambient-rgb), .035) 78%, rgba(var(--ambient-rgb), .017) 87%, rgba(var(--ambient-rgb), .005) 95%, transparent 100%),
-    /* The spill: the light opening up as it leaves the artwork. */
-    radial-gradient(64% 44% at var(--ambient-x) calc(var(--ambient-y) + 2%), rgba(var(--ambient-rgb), .15) 0%, rgba(var(--ambient-rgb), .135) 16%, rgba(var(--ambient-rgb), .113) 30%, rgba(var(--ambient-rgb), .089) 43%, rgba(var(--ambient-rgb), .066) 55%, rgba(var(--ambient-rgb), .045) 66%, rgba(var(--ambient-rgb), .027) 77%, rgba(var(--ambient-rgb), .013) 87%, rgba(var(--ambient-rgb), .004) 95%, transparent 100%),
-    /* A little bounce from above, so the room has a ceiling. */
-    radial-gradient(86% 44% at var(--ambient-x) -12%, rgba(var(--ambient-rgb), .055) 0%, rgba(var(--ambient-rgb), .049) 22%, rgba(var(--ambient-rgb), .040) 38%, rgba(var(--ambient-rgb), .030) 53%, rgba(var(--ambient-rgb), .020) 67%, rgba(var(--ambient-rgb), .011) 80%, rgba(var(--ambient-rgb), .004) 92%, transparent 100%),
-    /* The room: the last of the colour before it is simply dark. */
-    radial-gradient(118% 78% at var(--ambient-x) calc(var(--ambient-y) + 6%), rgba(var(--ambient-rgb), .075) 0%, rgba(var(--ambient-rgb), .067) 20%, rgba(var(--ambient-rgb), .055) 36%, rgba(var(--ambient-rgb), .042) 50%, rgba(var(--ambient-rgb), .029) 63%, rgba(var(--ambient-rgb), .018) 75%, rgba(var(--ambient-rgb), .009) 85%, rgba(var(--ambient-rgb), .003) 93%, transparent 100%),
-    /* The floor: without a bottom bounce the lower margin went dead black and
-       the room read as lit from above rather than lit from the artwork. This is
-       a whisper — enough that the floor is a surface, not a void. */
-    radial-gradient(152% 64% at var(--ambient-x) 122%, rgba(var(--ambient-rgb), .05) 0%, rgba(var(--ambient-rgb), .046) 18%, rgba(var(--ambient-rgb), .038) 32%, rgba(var(--ambient-rgb), .029) 45%, rgba(var(--ambient-rgb), .021) 58%, rgba(var(--ambient-rgb), .014) 70%, rgba(var(--ambient-rgb), .008) 81%, rgba(var(--ambient-rgb), .003) 91%, transparent 100%); animation: aura-room-breathe 38s var(--ease-in-out) infinite; transform-origin: var(--ambient-x) var(--ambient-y); }
-/* Air moving in the room, not a dimmer pulsing: an unhurried drift on the
-   compositor, far too slow to read as an animation loop. */
-@keyframes aura-room-breathe { 0%, 100% { opacity: .94; transform: translate3d(0, 0, 0) scale(1.01); } 50% { opacity: 1; transform: translate3d(-.4%, -.25%, 0) scale(1.03); } }
+.fp-bg { position: absolute; z-index: 0; inset: 0; overflow: hidden; pointer-events: none; background: var(--bg);
+  /* The overlay scrolls on short screens; without a fade its clipped bottom
+     edge reads as a black box cutting across the player controls. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 140px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 140px), transparent 100%);
+}
+/* Ambient light. The cover is the only lamp in the room: a wide bloom of its
+   colour sits under the artwork and a slow breath keeps it from reading as a
+   dead gradient. Both layers are painted by CSS, so phones get exactly the
+   light the desktop player gets. */
+.fp-bg::before { content: ""; position: absolute; z-index: 0; inset: -12% -8% auto; height: 132%; background: radial-gradient(44% 34% at 50% 34%, rgba(var(--ambient-hi), .34), transparent 68%), radial-gradient(78% 64% at 50% 44%, rgba(var(--ambient-rgb), .22), transparent 78%); animation: aura-room-breathe 11s var(--ease-in-out) infinite; }
+@keyframes aura-room-breathe { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
 .fp-bg-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 600ms ease; }
 /* The crossfading cover wash keeps its job — carrying the palette between two
    tracks — but it is masked to the same light field as the bloom. Unmasked it
@@ -58,13 +43,17 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-player-meta .like-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 20px; }
 .full-player-meta .like-btn:hover { background: var(--hover); }
 .full-player-meta .like-btn.active { color: var(--accent); }
-.full-seek-slider-wrap { display: flex; align-items: center; margin-top: 24px; }
-.full-seek-slider { appearance: none; position: relative; width: 100%; height: var(--tap); margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.full-seek-slider::-webkit-slider-runnable-track { height: 8px; overflow: hidden; border-radius: var(--radius-pill); background: var(--line-strong); }
-.full-seek-slider::-webkit-slider-thumb { appearance: none; width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--text); box-shadow: -1000px 0 0 996px var(--text); }
-.full-seek-slider::-moz-range-track { height: 8px; background: var(--line-strong); }
-.full-seek-slider::-moz-range-progress { height: 8px; background: var(--text); }
-.full-seek-slider::-moz-range-thumb { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--text); }
+/* The seek line is a wave: the listened part undulates under the playhead,
+   the rest stays a quiet straight rail. The native range stays on top
+   (transparent) so keyboard and pointer seeking keep working as before. */
+.full-seek-slider-wrap { position: relative; display: flex; align-items: center; height: var(--tap); margin-top: 24px; }
+.full-wave { position: absolute; inset: 0; display: flex; align-items: center; border-radius: var(--radius-xs); pointer-events: none; }
+.full-wave-svg { display: block; width: 100%; height: 22px; overflow: visible; }
+.full-wave-rest { fill: none; stroke: var(--line-strong); stroke-width: 2.5; stroke-linecap: round; clip-path: inset(0 0 0 var(--wave-pct, 0%)); }
+.full-wave-played { fill: none; stroke: var(--text); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.full-wave-head { position: absolute; top: 50%; left: var(--wave-pct, 0%); width: 4px; height: 16px; border-radius: var(--radius-pill); background: var(--text); transform: translate(-50%, -50%); }
+.full-seek-slider-wrap:has(.full-seek-slider:focus-visible) .full-wave { outline: 2px solid var(--accent); outline-offset: 4px; }
+.full-seek-slider { appearance: none; position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; opacity: 0; cursor: pointer; }
 .full-seek-times { display: flex; justify-content: space-between; margin-top: 8px; color: var(--text-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
 .full-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .full-ctrl-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 20px; }
@@ -75,7 +64,7 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .youtube-mode-badge { display: none; margin: 0 auto 12px; color: var(--text-sub); font-size: 11px; text-align: center; }
 .youtube-mode-badge.active { display: block; }
 .player-tab-pills { display: flex; justify-content: center; gap: 8px; width: 100%; margin: 20px auto 0; }
-.player-tab-pill { display: inline-flex; align-items: center; justify-content: center; flex: 1; gap: 8px; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface-1); color: var(--text-sub); font-size: 12px; font-weight: 500; }
+.player-tab-pill { display: inline-flex; align-items: center; justify-content: center; flex: 1; gap: 8px; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); color: var(--text-sub); font-size: 12px; font-weight: 500; }
 .player-tab-pill:hover { color: var(--text); }
 .player-tab-pill.active { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
 
