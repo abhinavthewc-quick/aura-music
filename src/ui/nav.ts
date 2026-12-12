@@ -110,3 +110,19 @@ import { $ } from '../core/state';
       });
     });
 
+    /* A pointer click leaves its nav button focused, and the browser then paints
+       the keyboard focus ring around whichever pill is *active* — a stray white
+       outline that reads as a broken border on the selected tab. Hand focus back
+       to the page for pointer activation; keyboard activation keeps it, ring and
+       all, because it never passes through pointerdown. */
+    let navPointerDown = false;
+    document.addEventListener('pointerdown',(e)=>{
+      navPointerDown = !!(e.target as Element | null)?.closest('.desktop-nav-btn, .nav-bar .nav-btn, .nav-fab');
+    },true);
+    document.addEventListener('click',()=>{
+      if(!navPointerDown) return;
+      navPointerDown = false;
+      const focused = document.activeElement as HTMLElement | null;
+      if(focused && focused.closest?.('.desktop-nav-btn, .nav-bar .nav-btn, .nav-fab')) focused.blur();
+    },true);
+

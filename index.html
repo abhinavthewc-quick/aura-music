@@ -692,7 +692,7 @@ try {
     </div>
 
     <div class="tab-content" id="tabLibrary">
-      <h2 style="margin-bottom:15px">Library</h2>
+      <h2>Library</h2>
 
       <div class="lib-menu-group">
         <div class="lib-menu-row" role="button" tabindex="0" onclick="if(state.activeTrack && !state.activeTrack.missing){$('fullPlayerOverlay').classList.add('active')}else{toast('Nothing playing right now','circle-info')}">
@@ -731,7 +731,7 @@ try {
         <button type="button" class="lib-seg-btn" data-view="albums" onclick="setLibView('albums')">Albums</button>
         <button type="button" class="lib-seg-btn" data-view="films" onclick="setLibView('films')">Films</button>
       </div>
-      <p style="font-size:15px;font-weight:600;margin-bottom:12px;color:var(--text)" id="allTracksSection">All tracks</p>
+      <p class="lib-section-title" id="allTracksSection">All tracks</p>
       <div class="song-list" id="librarySongList"></div>
     </div>
 

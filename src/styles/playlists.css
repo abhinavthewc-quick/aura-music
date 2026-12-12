@@ -39,7 +39,7 @@
 /* Overview uses artwork mosaics as its content, with no extra decorative card. */
 #tabPlaylists, #tabPlaylist { max-width: 1180px; margin: 0 auto; }
 .playlists-page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
-.playlists-page-head h2 { margin-bottom: 6px; color: var(--text); font-size: 28px; font-weight: 600; letter-spacing: -.035em; }
+.playlists-page-head h2 { margin-bottom: 6px; color: var(--text); font-size: clamp(26px, 2.6vw, 32px); font-weight: 600; letter-spacing: -.035em; }
 .playlists-page-head p { max-width: 58ch; color: var(--text-sub); font-size: 13px; line-height: 1.5; }
 .playlists-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 28px 20px; }
 .playlist-card { position: relative; min-width: 0; }

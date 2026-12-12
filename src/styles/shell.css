@@ -21,6 +21,10 @@ body.has-mini .app-container { padding-bottom: calc(196px + var(--safe-bottom));
   .top-header { position: relative; z-index: 2; height: 0; min-height: 0; margin-bottom: 0; align-items: flex-start; pointer-events: none; }
   .top-header > * { pointer-events: auto; }
   .top-header > span, .top-header .header-icon-btn { display: none; }
+  /* The profile avatar keeps the header's top-right corner to itself. Home
+     spends that line on its search row; every other page begins below it, so a
+     page title, its actions and the Radio hero never run underneath. */
+  #tabLibrary, #tabPlaylists, #tabPlaylist, #tabRadio { padding-top: 52px; }
   .desktop-sidebar { position: fixed; z-index: 60; inset: 0 auto 0 0; display: flex; flex-direction: column; width: var(--sb-w); padding: 16px 12px; border-right: 1px solid var(--line); background: var(--bg); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; transition: width var(--dur) var(--ease-out); }
   body.has-mini .desktop-sidebar { bottom: var(--np-bar-h); }
   .desktop-brand { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-bottom: 16px; padding: 0 4px; }

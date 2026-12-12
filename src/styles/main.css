@@ -12,3 +12,24 @@
 @import './track-sheet.css';
 @import './settings.css';
 @import './playlists.css';
+
+/* Cover slots sit behind artwork that arrives last. Component sheets paint the
+   slot with a background shorthand, so this rule comes after every import and
+   claims the ID of the player thumbnail to outrank them outright: an image that
+   has not painted (or will never paint) shows the quiet disc from tokens.css
+   instead of a hole, and the photo simply covers it when it lands.
+
+   The disc is painted behind the element's own box only; cropping still comes
+   from object-fit on each cover. */
+:is(
+  .song-info img, .ytm-track-art img, .quick-tile-art img, .ytm-artist-avatar,
+  .recent-card img, .spotlight-card img, .aura-pick img, .artist-avatar,
+  .lib-group-art, .radio-station-art img, .radio-mini-art img, .pl-track img,
+  .playlist-card-cover img, .pl-cover-mosaic img, #currentImg
+) {
+  background-image: var(--cover-placeholder);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 38%;
+  background-color: var(--cover-slot);
+}

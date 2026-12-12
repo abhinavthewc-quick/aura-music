@@ -27,7 +27,7 @@ body.light-theme .home-ambient { display: none; }
 .ytm-play-all-btn:hover, .aura-picks-refresh:hover { background: var(--hover); color: var(--text); }
 .ytm-nav-chevron { display: grid; place-items: center; width: var(--tap); height: var(--tap); border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--text-sub); }
 .ytm-nav-chevron:hover { background: var(--hover); color: var(--text); }
-.ytm-quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 20px; margin-bottom: 32px; }
+.ytm-quick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 20px; margin-bottom: 32px; }
 .ytm-track-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px; border-radius: var(--radius-xs); cursor: pointer; transition: background-color var(--dur-fast); }
 .ytm-track-card:hover, .ytm-track-card.is-playing { background: var(--hover); }
 .ytm-track-art { position: relative; flex: 0 0 48px; width: 48px; height: 48px; overflow: hidden; border-radius: var(--radius-xs); background: var(--surface-2); }
@@ -61,7 +61,10 @@ body.light-theme .home-ambient { display: none; }
    phone it was requesting every card's cover up front. */
 .aura-picks-scroll > *, .recent-scroll > * { content-visibility: auto; contain-intrinsic-size: auto 200px; }
 .aura-picks-scroll::-webkit-scrollbar, .recent-scroll::-webkit-scrollbar { display: none; }
-.aura-pick { position: relative; flex: 0 0 180px; height: 200px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); cursor: pointer; scroll-snap-align: start; }
+/* The picks are photographs, so the card is the picture. A slot that has no
+   picture yet takes the same cover tone as every other empty slot, which also
+   gives the card an edge against a black page. */
+.aura-pick { position: relative; flex: 0 0 180px; height: 200px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cover-slot); cursor: pointer; scroll-snap-align: start; }
 .aura-pick img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* Image-legibility gradients are not application surface colors. */
 .aura-pick::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(0, 0, 0, .86)); pointer-events: none; }
@@ -72,7 +75,9 @@ body.light-theme .home-ambient { display: none; }
 .aura-pick-info span { margin-top: 3px; color: rgba(255, 255, 255, .75); font-size: 12px; }
 .recent-card, .spotlight-card { flex: 0 0 142px; width: 142px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; scroll-snap-align: start; }
 .recent-card img, .spotlight-card img { display: block; width: 142px; height: 142px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); object-fit: cover; }
-.recent-card p, .spotlight-card p { display: -webkit-box; overflow: hidden; margin: 8px 0 0; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Two lines are reserved whether the title needs them or not, so the artist
+   name underneath sits on one baseline across the whole rail. */
+.recent-card p, .spotlight-card p { display: -webkit-box; overflow: hidden; min-height: 2.7em; margin: 8px 0 0; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .spotlight-card .sc-sub { margin-top: 3px; color: var(--text-sub); font-size: 12px; font-weight: 400; }
 .artist-spotlight-block { margin-bottom: 32px; }
 .spotlight-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
@@ -84,14 +89,18 @@ body.light-theme .home-ambient { display: none; }
 .more-songs-note button { min-height: var(--tap); padding: 0 4px; border: 0; background: transparent; color: var(--text); font-weight: 600; }
 .more-songs-note button:hover { text-decoration: underline; }
 
-.ytm-artists-shelf { display: flex; gap: 24px; overflow-x: auto; margin-bottom: 28px; padding: 4px 2px 12px; scrollbar-width: none; }
+.ytm-artists-shelf { display: flex; gap: 16px; overflow-x: auto; margin-bottom: 28px; padding: 4px 2px 12px; scrollbar-width: none; }
 .ytm-artists-shelf::-webkit-scrollbar { display: none; }
-.ytm-artist-card { display: flex; flex-direction: column; align-items: center; flex: 0 0 112px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); text-align: center; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 150px; }
+/* 110 + 16 fits the nine artists the shelf opens with, so the default row is
+   whole and no circle is sliced by the content edge. */
+.ytm-artist-card { display: flex; flex-direction: column; align-items: center; flex: 0 0 110px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); text-align: center; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 172px; }
 .ytm-artist-art-wrap { position: relative; width: 100px; height: 100px; overflow: hidden; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); }
 .ytm-artist-avatar { display: block; width: 100%; height: 100%; object-fit: cover; }
 .ytm-artist-play-overlay { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--text); color: var(--bg); opacity: 0; transition: opacity var(--dur-fast); }
 .ytm-artist-card:hover .ytm-artist-play-overlay, .ytm-artist-card:focus-visible .ytm-artist-play-overlay { opacity: 1; }
-.ytm-artist-name { width: 100%; overflow: hidden; margin-top: 10px; color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+/* Two lines for a name: a shelf of "Anirudh Ravicha…" reads as broken markup,
+   and the reserved height keeps every circle on one baseline. */
+.ytm-artist-name { display: -webkit-box; width: 100%; min-height: 2.7em; overflow: hidden; margin-top: 10px; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .ytm-artist-sub { margin-top: 3px; color: var(--text-sub); font-size: 11px; }
 .ytm-artists-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 24px 16px; padding: 12px 0 32px; }
 .ytm-artist-card.grid-card { width: 100%; }

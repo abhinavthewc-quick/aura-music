@@ -101,6 +101,11 @@
   --skeleton-shine: var(--hover);
   --shadow-sm: none;
   --shadow-md: var(--shadow-overlay);
+  /* Artwork from the bucket is large, so a cover slot spends a moment empty.
+     A slot shows this disc instead of a hole: its own tone, and a stroke that
+     carries in either theme. */
+  --cover-slot: #121212;
+  --cover-placeholder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23565656' stroke-width='1.2'%3E%3Ccircle cx='12' cy='12' r='8.6'/%3E%3Ccircle cx='12' cy='12' r='2.4'/%3E%3C/svg%3E");
 }
 
 html.has-dyn-color {
@@ -167,4 +172,7 @@ body.light-theme {
   --skeleton: var(--surface-3);
   --skeleton-shine: var(--hover);
   --shadow-md: var(--shadow-overlay);
+  /* Daylight slots are the same quiet disc, in the room's own grey. */
+  --cover-slot: #e4e4e4;
+  --cover-placeholder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a8a8' stroke-width='1.2'%3E%3Ccircle cx='12' cy='12' r='8.6'/%3E%3Ccircle cx='12' cy='12' r='2.4'/%3E%3C/svg%3E");
 }

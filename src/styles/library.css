@@ -21,8 +21,11 @@
 .song-item-like.active { color: var(--accent); }
 .song-item-like i, .song-item-menu-btn i { pointer-events: none; }
 
-#tabLibrary > h2 { margin-bottom: 24px; font-size: 28px; font-weight: 600; letter-spacing: -.035em; }
-.lib-menu-group { overflow: hidden; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); }
+#tabLibrary > h2 { margin-bottom: 22px; font-size: clamp(26px, 2.6vw, 32px); font-weight: 600; letter-spacing: -.035em; }
+/* Destination rows are a menu, not a banner: they stop at the same width as
+   the search field, so they read as a column of choices instead of three
+   full-bleed boxes with a word in the corner. */
+.lib-menu-group { max-width: min(760px, 100%); overflow: hidden; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); }
 .lib-menu-row { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; cursor: pointer; transition: background-color var(--dur-fast); }
 .lib-menu-row + .lib-menu-row { border-top: 1px solid var(--line); }
 .lib-menu-row:hover { background: var(--hover); }
@@ -30,13 +33,32 @@
 .lib-menu-label { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; }
 .lib-menu-sub { margin-top: 2px; color: var(--text-sub); font-size: 12px; font-weight: 400; }
 .stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 16px 16px; }
+/* Five destinations do not need a thousand pixels of row. Side by side as
+   tiles they read as places to go, and the collapsible stats keep the full
+   width they need for their numbers. */
+@media (min-width: 900px) {
+  .lib-menu-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: none; overflow: visible; margin-bottom: 12px; border: 0; border-radius: 0; background: transparent; }
+  .lib-menu-row { min-height: 76px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); }
+  .lib-menu-row + .lib-menu-row { border-top: 1px solid var(--line); }
+  .lib-menu-icon { flex-basis: 40px; width: 40px; height: 40px; font-size: 16px; }
+  .lib-menu-label { font-size: 15px; }
+  .lib-menu-group:has(#statsPanel) .lib-menu-row,
+  #statsPanel { grid-column: 1 / -1; }
+  #statsPanel { padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); }
+}
 .stats-cell { padding: 12px; border-radius: var(--radius-xs); background: var(--surface-2); }
 .stat-num { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stat-label { margin-top: 2px; color: var(--text-sub); font-size: 12px; }
-.lib-seg { display: flex; align-items: center; gap: 4px; width: max-content; max-width: 100%; overflow-x: auto; margin: 24px 0 20px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); }
-.lib-seg-btn { flex: 0 0 auto; min-height: var(--tap); padding: 8px 14px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; transition: color var(--dur-fast), background-color var(--dur-fast); }
-.lib-seg-btn:hover { color: var(--text); }
-.lib-seg-btn.active { background: var(--surface-3); color: var(--text); }
+/* The view switch speaks the same language as the chips on Home and Radio:
+   one row of outlined chips, the chosen one lifted by the accent wash. It used
+   to be a filled well, which made it read as a second, unrelated control. */
+.lib-seg { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; overflow-x: auto; margin: 24px 0 20px; padding: 2px 0 6px; scrollbar-width: none; }
+.lib-seg::-webkit-scrollbar { display: none; }
+.lib-seg-btn { flex: 0 0 auto; min-height: var(--tap); padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.lib-seg-btn:hover { background: var(--hover); color: var(--text); }
+.lib-seg-btn.active { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
+/* A section heading inside a page, sized to match the Home shelf titles. */
+.lib-section-title { margin: 0 0 12px; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
 .lib-group { margin-bottom: 24px; }
 .lib-group-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .lib-group-art { width: 48px; height: 48px; border-radius: var(--radius-xs); background: var(--surface-2); object-fit: cover; }
