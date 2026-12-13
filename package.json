@@ -17,7 +17,8 @@
     "expand:catalog": "node scripts/expand-catalog.mjs",
     "curate:catalog": "node scripts/curate-candidates.mjs",
     "ingest:local": "node scripts/ingest-local.mjs",
-    "drip:dispatch": "node scripts/drip-dispatch.mjs"
+    "drip:dispatch": "node scripts/drip-dispatch.mjs",
+    "verify:urls": "node scripts/verify-urls.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
