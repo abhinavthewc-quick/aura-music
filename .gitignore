@@ -36,3 +36,7 @@ blob-report/
 !.dev.vars.example
 
 .build/
+
+# Discovery output from scripts/expand-catalog.mjs — regenerable, and the raw
+# sweeps are large. Review candidates locally, do not commit the plan.
+catalog-plan/

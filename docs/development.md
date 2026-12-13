@@ -36,7 +36,53 @@ serves those clean URLs too).
 | `npm test` | Playwright pure-domain/server security tests and browser regressions |
 | `npm run test:unit` | Unit/domain/security subset |
 | `npm run test:e2e` | Isolated browser-flow subset |
+| `npm run audit:catalog` | Report-only catalogue audit: playable tracks vs a target, dead `manifest.json` keys, upload-pipeline fixtures, pruned files still stored, orphan rendition sets, metadata gaps (`--json` for machines, `--target N` for headroom) |
+| `npm run expand:catalog` | Sweep every artist already curated for tracks the library does not have yet; writes `catalog-plan/candidates.csv` |
+| `npm run curate:catalog` | Rank those candidates and allocate a target number across artists; writes `catalog-plan/approved.csv` + dispatch files |
 | `bash experiments/telepathy/run-tests.sh -q` | Optional offline Python experiment suite, using its own `.venv` |
+
+### Growing the catalogue
+
+Discovery and selection are two separate steps, because the second one is a
+judgement call and should never be hidden inside the first.
+
+`npm run expand:catalog` sweeps the artists already in the library, so every
+candidate is a real track from a channel you already chose and nothing is ever
+invented. Raw sweeps are cached in `catalog-plan/raw/`, so re-runs resume
+instead of re-querying YouTube. Song credits ("A, B & C") are skipped: they are
+not channels, and the names inside them already exist as their own artists.
+
+It runs with two engines:
+
+- `--engine local` (default) walks YouTube from this machine using
+  [`scripts/yt-sweep.mjs`](../scripts/yt-sweep.mjs), a direct port of
+  `ytArtistSongs` in `functions/api/admin.ts`. No admin session is needed and
+  there is no CPU budget to overrun.
+- `--engine worker` asks the deployed Function instead
+  (`AURA_ADMIN_SESSION='v1.…'` or `AURA_BOT_SERVICE_TOKEN`). It is faster on a
+  warm edge cache, but a cold sweep of a real discography overruns the Worker
+  CPU limit and Cloudflare returns `error code: 1102`. That limit is why bulk
+  discovery lives on the local engine: it failed 233 of 262 artists in one
+  measured run, while every failure succeeded locally in about 3 seconds.
+
+
+`npm run curate:catalog` then picks which candidates belong. Rejections are
+explicit (karaoke, instrumental, nightcore, "slowed + reverb"), penalties are
+explicit (live, remix, demo, edits, hits packages), and allocation is round
+robin across artists so one generous discography cannot crowd out everyone
+else. Review `approved.csv`, delete what you do not want, and dispatch
+`approved-urls.txt` — the server still dedupes against the bucket, so a stale
+row costs nothing.
+
+
+### Catalogue audit
+
+`npm run audit:catalog` is the answer to "is the library in the shape we think
+it is". It reads the same three sources the site reads (bucket tree,
+`manifest.json`, edge catalogue) and reports drift between them. It never
+writes and never deletes: pruning a dead key or a pruned-artist file is a
+separate, deliberate step. Use `--target 5000` to see the distance to a
+curation goal.
 
 The lint is intentionally small: no ESLint toolchain exists in this project, so
 [`scripts/lint.mjs`](../scripts/lint.mjs) enforces the rules that caused real

@@ -34,7 +34,9 @@ concurrency:
 jobs:
   download-and-upload:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # Sized for a full batch (MAX_PER_RUN below) with slack: a timeout mid-run
+    # loses the whole batch, so headroom matters more than the clock.
+    timeout-minutes: 150
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -125,6 +127,12 @@ jobs:
             --newline
             --retries 5
             --fragment-retries 5
+            # YouTube rate-limits datacenter IPs with HTTP 429; spacing requests
+            # and backing off on retries gets through where a burst does not.
+            --sleep-requests 1
+            --min-sleep-interval 2
+            --max-sleep-interval 8
+            --retry-sleep 20
             --ignore-errors
             --no-playlist
             --js-runtimes node
@@ -137,8 +145,37 @@ jobs:
             --output "downloads/%(uploader)s - %(title)s [%(id)s].%(ext)s"
           )
           if [ -f cookies.txt ]; then ARGS+=(--cookies cookies.txt); fi
+          # Fan the queue out. A serial run spends nearly all of its wall time
+          # waiting on YouTube, so four processes finish a batch in roughly a
+          # quarter of the time. yt-dlp names files "uploader - title [id].ext",
+          # so concurrent runs cannot collide, and the retry pass below still
+          # looks at downloads/ as a whole rather than per shard.
+          download_all() {
+            local list=$1; shift
+            local shards=${DL_PARALLEL:-4}
+            local dir; dir=$(mktemp -d)
+            local pids=() pid part
+            # ceil(total/shards) rather than `split -n`: -n is GNU-only, and a
+            # BSD split would silently produce no shards at all.
+            local total per
+            total=$(wc -l < "$list")
+            per=$(( (total + shards - 1) / shards ))
+            [ "$per" -ge 1 ] || per=1
+            split -l "$per" -d -a 2 "$list" "$dir/part-"
+            for part in "$dir"/part-*; do
+              [ -s "$part" ] || continue
+              yt-dlp "${ARGS[@]}" "$@" -a "$part" &
+              pids+=("$!")
+            done
+            for pid in "${pids[@]}"; do
+              wait "$pid" || RC=$?
+            done
+            rm -rf "$dir"
+            return 0
+          }
+
           RC=0
-          yt-dlp "${ARGS[@]}" -a urls.txt || RC=$?
+          download_all urls.txt
           echo "yt-dlp exit code: $RC (non-zero is OK as long as some audio landed)"
 
           audio_files() {
@@ -164,7 +201,7 @@ jobs:
             for CLIENT in visionos tv_embedded; do
               if [ ! -s failed.txt ]; then break; fi
               echo "Trying player_client=$CLIENT ..."
-              yt-dlp "${ARGS[@]}" --extractor-args "youtube:player_client=$CLIENT" -a failed.txt || true
+              download_all failed.txt --extractor-args "youtube:player_client=$CLIENT" || true
               failed_urls > failed.txt
             done
           fi
@@ -219,7 +256,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_TOKEN != '' && secrets.GH_TOKEN || github.token }}
           MORE_URLS: ${{ inputs.more_urls }}
           MORE_META: ${{ inputs.more_meta }}
-          MAX_PER_RUN: '25'
+          # Tracks per run. Must stay in step with MAX_URLS in
+          # functions/api/admin.ts so a dispatch fills a run.
+          MAX_PER_RUN: '100'
+          # Two shards, not four: each shard is a separate stream of requests
+          # from one IP, and the 429 wall arrives sooner the harder we push.
+          DL_PARALLEL: '2'
         run: |
           set -euo pipefail
           if [ -z "${MORE_URLS//[[:space:]]/}" ]; then
