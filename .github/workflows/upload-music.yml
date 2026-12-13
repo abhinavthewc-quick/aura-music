@@ -129,7 +129,7 @@ jobs:
             --fragment-retries 5
             # YouTube rate-limits datacenter IPs with HTTP 429; spacing requests
             # and backing off on retries gets through where a burst does not.
-            --sleep-requests 3
+            --sleep-requests 5
             --min-sleep-interval 5
             --max-sleep-interval 15
             --retry-sleep 60
@@ -177,6 +177,7 @@ jobs:
             return 0
           }
 
+          RETRY_REST=${RETRY_REST:-180}
           RC=0
           download_all urls.txt
           echo "yt-dlp exit code: $RC (non-zero is OK as long as some audio landed)"
@@ -201,12 +202,25 @@ jobs:
           if [ -s failed.txt ]; then
             N=$(wc -l < failed.txt)
             echo "$N URL(s) missed in pass 1 - retrying with forced fallback clients..."
-            for CLIENT in visionos tv_embedded mweb android ios; do
+            # Each retry pass is a fresh burst of requests against an IP YouTube
+            # may already be throttling, so pause between passes. Without this
+            # the loop feeds its own block: 429 turns into 403, and 403 into
+            # "Video unavailable" for every remaining URL.
+            for CLIENT in visionos tv_embedded; do
               if [ ! -s failed.txt ]; then break; fi
-              echo "Trying player_client=$CLIENT ..."
+              echo "resting ${RETRY_REST}s, then trying player_client=$CLIENT ..."
+              sleep "$RETRY_REST"
               download_all failed.txt --extractor-args "youtube:player_client=$CLIENT" || true
               failed_urls > failed.txt
             done
+            # A long rest is worth more than more clients: the block is a rate
+            # limit, and it clears on its own.
+            if [ -s failed.txt ]; then
+              echo "resting $((RETRY_REST * 3))s before the last attempt..."
+              sleep $((RETRY_REST * 3))
+              download_all failed.txt --extractor-args "youtube:player_client=mweb,android" || true
+              failed_urls > failed.txt
+            fi
           fi
 
           if [ -s failed.txt ]; then
@@ -261,7 +275,7 @@ jobs:
           MORE_META: ${{ inputs.more_meta }}
           # Tracks per run. Must stay in step with MAX_URLS in
           # functions/api/admin.ts so a dispatch fills a run.
-          MAX_PER_RUN: '100'
+          MAX_PER_RUN: '25'
           # Two shards, not four: each shard is a separate stream of requests
           # from one IP, and the 429 wall arrives sooner the harder we push.
           DL_PARALLEL: '1'
