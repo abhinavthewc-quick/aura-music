@@ -135,6 +135,9 @@ jobs:
             --retry-sleep 60
             --ignore-errors
             --no-playlist
+            # The 429 wall lands on YouTube's webpage fetch, so skip it and go
+            # straight to the player API.
+            --extractor-args "youtube:player_skip=webpage"
             --js-runtimes node
             -f "251/bestaudio[ext=webm]/bestaudio"
             --write-info-json
@@ -198,7 +201,7 @@ jobs:
           if [ -s failed.txt ]; then
             N=$(wc -l < failed.txt)
             echo "$N URL(s) missed in pass 1 - retrying with forced fallback clients..."
-            for CLIENT in visionos tv_embedded; do
+            for CLIENT in visionos tv_embedded mweb android ios; do
               if [ ! -s failed.txt ]; then break; fi
               echo "Trying player_client=$CLIENT ..."
               download_all failed.txt --extractor-args "youtube:player_client=$CLIENT" || true
