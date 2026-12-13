@@ -178,7 +178,7 @@ The manifest is cached for 30 s in the admin Function and in the browser’s
 | `auraPlaylists` | playlists | `{version:2,revision,playlists:[{schemaVersion:2,id,title,description,createdAt,updatedAt,tracks:[ref snapshot]}]}`; strict parsing/migration preserves unresolved entries |
 | `auraPlaylists_backup_v1` | playlist migration | best-effort original legacy payload backup for recovery |
 | `aura_play_counts_v1` | state/library | track-id/legacy-key play counts; ranking data, not playlist identity |
-| `auraHfCatalog_v1` | catalog | `{tracks: [...], at: timestamp}` cache |
+| `auraHfCatalog_v1` | catalog | `{tracks: [...], at: timestamp}` cache; written only while the payload fits the ~5 MB origin budget, and removed once it does not. The full catalogue always lives in `auraCatalogDb` (IndexedDB), which boot reads when this key is absent |
 | `auraRadioPlaybackState_v1` | radio | `{url, station, playing, savedAt}`; remembers a validated selection, restored paused |
 | `auraRoomName_v1` | rooms | remembered listener name |
 | `auraRecentRooms_v1` | rooms | `{ [roomId]: adminKey? }` for recent rooms |
@@ -341,6 +341,14 @@ still-intended radio. Explicit Pause/Stop cancels recovery and queued play inten
 | --- | --- | --- |
 | `auraMusicDB` (v1) | `audioFiles` | `Blob` keyed by the local track id |
 | `auraPlaylistCoordination` (v1) | `writes` | short readwrite transaction coordination lock; no playlist data |
+| `auraCatalogDb` (v1) | `catalog` | `{tracks, at}` — the complete remote catalogue, mirroring the localStorage cache |
+
+The catalogue is cached twice. `auraHfCatalog_v1` is synchronous and is what
+lets Home paint in the same task as boot, but it is bounded by the ~5 MB origin
+quota, so it is only written while the payload fits and removed when it does
+not. `auraCatalogDb` is the authoritative copy: boot reads it a task later when
+the synchronous key is missing, and both stores are filtered through the same
+sanitizer so pruning and rendition normalisation apply identically.
 
 Local import validates supported audio types and a 250 MiB per-file limit,
 stores the blob, and derives title/artist from `Artist - Title.ext` or the file

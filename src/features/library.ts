@@ -590,34 +590,137 @@ import { recordCloudPlay } from '../core/user-sync';
       return [...groups.entries()].sort((a,b) => b[1].songs.length - a[1].songs.length || a[1].name.localeCompare(b[1].name));
     }
 
+    /* ---- Incremental library painting -----------------------------------
+       The tracks view used to build one row — and one cover <img> — per track
+       in a single innerHTML write. That is fine at a few hundred tracks and a
+       5,000-image storm at the scale this app is aiming for, and `loading="lazy"`
+       does not defer an image inside a subtree the browser has not laid out.
+       Rows are addressed by data-play-song-id / data-like-song-id, never by
+       position, so the list can be painted in chunks as it scrolls without
+       changing what any row means. Group views chunk their group blocks the
+       same way and cap each block's rows behind a Show all button. */
+    const LIB_CHUNK = 60;
+    const LIB_GROUP_CHUNK = 20;
+    const LIB_GROUP_ROWS = 40;
+
+    interface LibPaint {
+      build: (from: number, to: number) => string;
+      total: number;
+      chunk: number;
+      painted: number;
+    }
+    let libPaint: LibPaint | null = null;
+    let libObserver: IntersectionObserver | null = null;
+    const libGroupSongs = new Map<string, any[]>();
+
+    function observeLibMore(): void {
+      const more = $('libMore');
+      if (!more) return;
+      if (typeof IntersectionObserver !== 'function') {
+        /* No observer (old browser, test harness): the button below is the
+           whole mechanism, so the list still reaches its end. */
+        more.querySelector('[data-lib-more]')?.addEventListener('click', () => appendLibChunk(), { once: true });
+        return;
+      }
+      libObserver ||= new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) appendLibChunk();
+      }, { rootMargin: '600px 0px' });
+      libObserver.disconnect();
+      libObserver.observe(more);
+    }
+
+    function appendLibChunk(): void {
+      const c = $('librarySongList');
+      if (!c || !libPaint) return;
+      const { build, total, chunk, painted } = libPaint;
+      const end = Math.min(total, painted + chunk);
+      $('libMore')?.remove();
+      libObserver?.disconnect();
+      const html = end > painted ? build(painted, end) : '';
+      if (html) c.insertAdjacentHTML('beforeend', html);
+      libPaint.painted = end;
+      if (end < total) {
+        c.insertAdjacentHTML('beforeend',
+          '<div id="libMore" class="lib-more"><button type="button" class="lib-more-btn" data-lib-more>Show more</button></div>');
+        observeLibMore();
+      } else {
+        libPaint = null;
+      }
+    }
+
+    function paintLibBlocks(c: HTMLElement, paint: Omit<LibPaint, 'painted'>): void {
+      c.innerHTML = '';
+      libObserver?.disconnect();
+      libPaint = { ...paint, painted: 0 };
+      appendLibChunk();
+    }
+
+    /* One delegated listener survives every re-render and every appended
+       chunk, so group playback and the Show all buttons keep working on rows
+       that did not exist when the list was painted. */
+    let libDelegated = false;
+    function ensureLibDelegation(c: HTMLElement): void {
+      if (libDelegated) return;
+      libDelegated = true;
+      c.addEventListener('click', (event) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.('[data-lib-more]')) { appendLibChunk(); return; }
+        const gplay = target?.closest?.('[data-gplay]') as HTMLElement | null;
+        if (gplay?.dataset.gplay) { event.stopPropagation(); playLibGroup(gplay.dataset.gplay); return; }
+        const expand = target?.closest?.('[data-gexpand]') as HTMLElement | null;
+        if (expand?.dataset.gexpand) expandLibGroup(expand, expand.dataset.gexpand);
+      });
+    }
+
+    function expandLibGroup(button: HTMLElement, key: string): void {
+      const songs = libGroupSongs.get(key) || [];
+      const list = button.closest('.lib-group')?.querySelector('.lib-group-list');
+      if (!list) return;
+      const shown = list.querySelectorAll('.song-item').length;
+      button.remove();
+      if (songs.length <= shown) return;
+      const indexById = songIndexById();
+      const rest = songs.slice(shown).map(s => songItemHTML(s, indexById.get(String(s.id)))).join('');
+      list.insertAdjacentHTML('beforeend', rest);
+    }
+
     function renderGroups(view){
       const c = $('librarySongList');
       const groups = groupsFor(view);
       libGroupIndex.clear();
+      libGroupSongs.clear();
       if(!groups.length){
         c.innerHTML = view === 'films'
           ? stateHTML('noresults','No film songs yet','Soundtrack tracks group here once album metadata (manifest.json) reaches the site.')
           : stateHTML('empty','No album metadata yet','Album data arrives with manifest.json after the next managed workflow run.');
         return;
       }
+      ensureLibDelegation(c);
       let gi = 0;
       const indexById = songIndexById();
-      c.innerHTML = groups.map(([ , g]) => {
+      const blocks = groups.map(([ , g]) => {
         const gkey = 'g' + (gi++);
         const groupName = escapeHtml(g.name);
         libGroupIndex.set(gkey, g.songs.map(s => indexById.get(String(s.id)) ?? -1).filter(i => i >= 0));
+        libGroupSongs.set(gkey, g.songs);
         const n = g.songs.length;
+        const head = g.songs.slice(0, LIB_GROUP_ROWS);
+        const more = n > LIB_GROUP_ROWS
+          ? `<button type="button" class="lib-more-btn" data-gexpand="${gkey}" aria-label="Show all ${n} tracks in ${groupName}">Show all ${n} tracks</button>`
+          : '';
         return `<div class="lib-group">
           <div class="lib-group-head">
             <img class="lib-group-art" src="${escapeHtml(g.songs[0]?.img || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async">
             <div class="lib-group-meta"><div class="lib-group-name">${groupName}</div><div class="lib-group-sub">${n} track${n!==1?'s':''}</div></div>
             <button type="button" class="lib-group-play" data-gplay="${gkey}" title="Play ${groupName}" aria-label="Play ${groupName}"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
           </div>
-          <div class="song-list lib-group-list">${g.songs.map(s => songItemHTML(s, indexById.get(String(s.id)))).join('')}</div>
+          <div class="song-list lib-group-list">${head.map(s => songItemHTML(s, indexById.get(String(s.id)))).join('')}${more}</div>
         </div>`;
-      }).join('');
-      c.querySelectorAll('[data-gplay]').forEach(btn => {
-        btn.addEventListener('click', e => { e.stopPropagation(); playLibGroup((btn as HTMLElement).dataset.gplay); });
+      });
+      paintLibBlocks(c, {
+        build: (from, to) => blocks.slice(from, to).join(''),
+        total: blocks.length,
+        chunk: LIB_GROUP_CHUNK,
       });
     }
 
@@ -639,6 +742,10 @@ import { recordCloudPlay } from '../core/user-sync';
       if(heading) heading.style.display = '';
       if(heading) heading.textContent = libView==='artists'?'Artists':libView==='albums'?'Albums':libView==='films'?'Films':'All tracks';
       if(!state.songs.length){
+        /* Any leftover paging state belongs to a list that no longer exists;
+           keep the observer from appending rows into an empty/error state. */
+        libPaint = null;
+        libObserver?.disconnect();
         if(state.catalogLoading) c.innerHTML = skeletonRows(8);
         else if(state.catalogError) c.innerHTML = stateHTML('error','Couldn\'t load your library','The remote catalogue is unreachable. Check your connection and try again.','Try again','retryCatalog()');
         else c.innerHTML=stateHTML('empty','Your library is empty','Shared catalogue music arrives through Discord. You can also add audio files from this device.','Add local audio',"importLocalAudio()");
@@ -649,7 +756,14 @@ import { recordCloudPlay } from '../core/user-sync';
           return diff !== 0 ? diff : 0;
         });
         const indexById = songIndexById();
-        c.innerHTML=sorted.map(s => songItemHTML(s, indexById.get(String(s.id)))).join('');
+        ensureLibDelegation(c);
+        /* Rows are built in chunks as the list scrolls; see paintLibBlocks.
+           The whole array is still the collection — only the DOM is windowed. */
+        paintLibBlocks(c, {
+          build: (from, to) => sorted.slice(from, to).map(s => songItemHTML(s, indexById.get(String(s.id)))).join(''),
+          total: sorted.length,
+          chunk: LIB_CHUNK,
+        });
       }else if(libView==='artists'){
         renderLibraryArtists();
       }else{

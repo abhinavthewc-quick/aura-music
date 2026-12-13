@@ -8,6 +8,7 @@
 import { sealBox, fromBase64, toBase64 } from '../../lib/sealedBox.js';
 import { trackRef, type VersionDatabase } from '../lib/version-registry';
 import { audioAdmin } from '../lib/audio-processing-admin';
+import { MAX_TREE_PAGES } from '../../src/core/catalog';
 
 const REPO = 'abhinavthewc-quick/aura-music';
 const WORKFLOW_FILE = 'upload-music.yml';
@@ -17,13 +18,16 @@ const ALLOWED_EMAILS = new Set([
 ]);
 const YT_RE = /^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/watch\?v=|youtube\.com\/shorts\/|youtu\.be\/)([\w-]{11})/;
 const ALLOWED_SECRETS = new Set(['YOUTUBE_COOKIES']);
-const MAX_URLS = 25;       // per run
+const MAX_URLS = 100;      // per run — mirrors MAX_PER_RUN in upload-music.yml
 const CHAIN_MAX_URLS = 300; // per dispatch — the runs chain themselves for the rest
 const MAX_SECRET_BYTES = 128 * 1024;
 const FALLBACK_TTL_SEC = 7 * 24 * 3600; // password sessions last 7 days
 const HF_BUCKET = 'Angelrider/sonora'; // public tree — no HF token needed for reads
 const TREE_TTL_MS = 60 * 1000;
-const TREE_MAX_PAGES = 20; // 1000 entries per page
+/* Same cursor budget as the public catalogue (see src/core/catalog.ts). This
+   one is load-bearing for correctness, not just for listing: `dispatch`
+   dedupes incoming URLs against this tree, so a truncated listing would stop
+   recognising already-uploaded tracks and silently re-download them. */
 const VIDEO_ID_SUFFIX_RE = /\s\[([A-Za-z0-9_-]{11})\]$/;
 const MANAGE_WORKFLOW_FILE = 'manage-music.yml';
 const STAGING_DIR = '.staging';
@@ -85,7 +89,7 @@ async function bucketTree(force = false): Promise<BucketFile[]> {
   const files: BucketFile[] = [];
   const seen = new Set<string>();
   let url: string | null = `https://huggingface.co/api/buckets/${HF_BUCKET}/tree?recursive=true`;
-  for (let page = 0; url && page < TREE_MAX_PAGES; page++) {
+  for (let page = 0; url && page < MAX_TREE_PAGES; page++) {
     const res: Response = await fetch(url);
     if (!res.ok) {
       /* keep whatever earlier pages gave us rather than failing outright */

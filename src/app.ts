@@ -2,7 +2,7 @@
 import './styles/main.css';
 import { toast } from './core/dom';
 import { markAppReady } from './core/boot';
-import { fetchCatalog } from './core/catalog';
+import { fetchCatalog, readCatalogCacheAsync } from './core/catalog';
 import { getProfileUsername, getSession, setProfileUsername } from './core/session';
 import { renderQuickPicks, setGreeting, setupMoodChips } from './features/home';
 import { applyPlayDeepLink } from './features/deeplink';
@@ -100,6 +100,28 @@ export function initApp(){
         updateProfilePopup();
         applyPlayDeepLink();
         void hydrateLocalTracks().then(() => { renderRecent(); renderQuickPicks(); });
+
+        /* localStorage is the instant-paint cache and it is capped near 5 MB
+           per origin, which a library past a few thousand tracks exceeds. When
+           it holds nothing the IndexedDB mirror is the difference between a
+           skeleton and a usable library, so read it while the network refresh
+           below is still in flight; whichever lands first wins the paint. */
+        if(!state.hfSongs.length){
+          void readCatalogCacheAsync().then((tracks)=>{
+            if(!tracks || !tracks.length || state.hfSongs.length) return;
+            state.catalogLoading = false;
+            state.catalogError = false;
+            setHfTracks(tracks);
+            renderSongs(state.songs);
+            renderRecent();
+            renderQuickPicks();
+            updateLibCount();
+            if(state.songs.length) loadSong(state.currentIndex, false, false);
+            if($('tabLibrary').classList.contains('active')) renderLibrary();
+            applyPlayDeepLink();
+            markAppReady('cached');
+          });
+        }
 
         /* The catalogue arrives from the edge-cached /api/catalog Function as
            one small response, so even a cold visit resolves shortly after

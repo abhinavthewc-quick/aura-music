@@ -129,10 +129,10 @@ jobs:
             --fragment-retries 5
             # YouTube rate-limits datacenter IPs with HTTP 429; spacing requests
             # and backing off on retries gets through where a burst does not.
-            --sleep-requests 1
-            --min-sleep-interval 2
-            --max-sleep-interval 8
-            --retry-sleep 20
+            --sleep-requests 3
+            --min-sleep-interval 5
+            --max-sleep-interval 15
+            --retry-sleep 60
             --ignore-errors
             --no-playlist
             --js-runtimes node
@@ -261,7 +261,7 @@ jobs:
           MAX_PER_RUN: '100'
           # Two shards, not four: each shard is a separate stream of requests
           # from one IP, and the 429 wall arrives sooner the harder we push.
-          DL_PARALLEL: '2'
+          DL_PARALLEL: '1'
         run: |
           set -euo pipefail
           if [ -z "${MORE_URLS//[[:space:]]/}" ]; then

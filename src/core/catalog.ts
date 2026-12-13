@@ -12,6 +12,12 @@ export const HF_BUCKET_ID = 'Angelrider/sonora';
 const HF_TREE_URL = `https://huggingface.co/api/buckets/${HF_BUCKET_ID}/tree?recursive=true`;
 const CACHE_KEY = 'auraHfCatalog_v1';
 
+/* The bucket listing is paginated at 1,000 entries with a cursor. A curated
+   library in the low thousands needs tens of pages; 400 leaves room for a very
+   large one while a broken/looping cursor still terminates. Exported so the
+   Pages Function follows the exact same bound instead of drifting. */
+export const MAX_TREE_PAGES = 400;
+
 const AUDIO_RE = /\.(mp3|opus|webm|m4a|flac|wav|aac|ogg)$/i;
 const COVER_RE = /\.(jpe?g|png|webp|gif)$/i;
 const VIDEO_ID_SUFFIX_RE = /\s\[[A-Za-z0-9_-]{11}\]$/;
@@ -190,20 +196,89 @@ export function parseTrackName(path: string): { title: string; artist: string } 
   return cleanMeta(artist, title);
 }
 
+/* Cached entries are filtered and normalised identically whether they come
+   from localStorage or IndexedDB, so a pruning or version change applies to
+   both stores at once. */
+function sanitizeCachedTracks(tracks: unknown): any[] | null {
+  if (!Array.isArray(tracks)) return null;
+  const clean = tracks.filter((t: any) => {
+    if (!t || typeof t !== 'object') return false;
+    const path = typeof t.id === 'string' && t.id.startsWith('hf:') ? t.id.slice(3) : '';
+    return !isAudioVersionPath(path) && !isHiddenTrack(path, t?.artist || '', t?.title || '');
+  }).map((song: any) => ({...song, audioVersions: normalizeAudioVersions(song.audioVersions)}));
+  return clean.length ? clean : null;
+}
+
 export function readCatalogCache(): any[] {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed?.tracks)) return [];
     // Drop hidden/pruned tracks even from the cache so removal is instant.
-    return parsed.tracks.filter((t: any) => {
-      const path = typeof t?.id === 'string' && t.id.startsWith('hf:') ? t.id.slice(3) : '';
-      return !isAudioVersionPath(path) && !isHiddenTrack(path, t?.artist || '', t?.title || '');
-    }).map((song: any) => ({...song, audioVersions: normalizeAudioVersions(song.audioVersions)}));
+    return sanitizeCachedTracks(parsed?.tracks) || [];
   } catch {
     return [];
   }
+}
+
+/* localStorage is the synchronous half of the catalogue cache: it is what lets
+   Home paint in the same task as boot. It is also capped near 5 MB per origin
+   and fails silently past that, which a catalogue of a few thousand tracks
+   passes (~1 KB a track). IndexedDB gets the browser profile's quota, so the
+   full library is mirrored there and read on demand: an oversized catalogue
+   loses the instant first paint but still survives a reload. */
+const IDB_NAME = 'auraCatalogDb';
+const IDB_STORE = 'catalog';
+const IDB_KEY = 'tracks';
+/* Keep the synchronous copy only while it comfortably fits a 5 MB origin
+   budget; past this the IndexedDB tier is authoritative. */
+const MAX_SYNC_CACHE_CHARS = 3_500_000;
+
+function openCatalogDb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    try {
+      if (typeof indexedDB === 'undefined') { resolve(null); return; }
+      const request = indexedDB.open(IDB_NAME, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+      request.onblocked = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+
+function writeCatalogCacheAsync(tracks: any[]): void {
+  void openCatalogDb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put({ tracks, at: Date.now() }, IDB_KEY);
+      tx.oncomplete = () => db.close();
+      tx.onerror = () => db.close();
+      tx.onabort = () => db.close();
+    } catch { db.close(); }
+  });
+}
+
+/** The full cached catalogue, for callers that can wait a task. Null when no
+ *  usable copy exists (private mode, disabled storage, first visit). */
+export function readCatalogCacheAsync(): Promise<any[] | null> {
+  return openCatalogDb().then((db) => {
+    if (!db) return null;
+    return new Promise<any[] | null>((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const request = tx.objectStore(IDB_STORE).get(IDB_KEY);
+        request.onsuccess = () => resolve(sanitizeCachedTracks(request.result?.tracks));
+        request.onerror = () => resolve(null);
+        tx.oncomplete = () => db.close();
+        tx.onabort = () => db.close();
+      } catch { db.close(); resolve(null); }
+    });
+  });
 }
 
 export interface ArtistMeta {
@@ -343,10 +418,17 @@ export function compileCatalog(items: any[], manifest: Manifest, versionsData: u
 }
 
 function rememberCatalog(tracks: any[]): void {
+  /* IndexedDB is the store that still holds a library too large for
+     localStorage's ~5 MB origin budget, so it is written unconditionally. */
+  writeCatalogCacheAsync(tracks);
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ tracks, at: Date.now() }));
+    const payload = JSON.stringify({ tracks, at: Date.now() });
+    /* A too-large catalogue is dropped from the synchronous store rather than
+       throwing a quota error on every refresh; boot then reads IndexedDB. */
+    if (payload.length <= MAX_SYNC_CACHE_CHARS) localStorage.setItem(CACHE_KEY, payload);
+    else localStorage.removeItem(CACHE_KEY);
   } catch {
-    /* quota — cache is best-effort */
+    /* quota — cache is best-effort, the IndexedDB mirror has the full list */
   }
 }
 
@@ -374,11 +456,17 @@ export async function fetchHfCatalog(): Promise<any[]> {
 
   /* The bucket tree API returns 1000 entries per page with a
      `Link: rel="next"` cursor. One request capped the whole library at 1000
-     files, so anything uploaded past that was invisible on the site. */
+     files, so anything uploaded past that was invisible on the site.
+     The old 20-page stop was the next such ceiling: a track costs about seven
+     entries (original, cover, AAC stream, two renditions with metadata), so 20
+     pages — 20,000 files — silently truncated the library near 2,800 tracks
+     while uploads kept succeeding. Follow the cursor to MAX_TREE_PAGES, which
+     is far past any curated library this app targets, and fail loudly instead
+     of quietly dropping the tail. */
   let items: any[] = [];
   let res: Response = treeRes.value;
   const seenPaths = new Set<string>();
-  for (let page = 0; page < 20; page++) {
+  for (let page = 0; page < MAX_TREE_PAGES; page++) {
     if (!res.ok) {
       if (!items.length) throw new Error('bucket listing failed (HTTP ' + res.status + ')');
       break;

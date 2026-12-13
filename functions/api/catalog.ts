@@ -1,4 +1,4 @@
-import { compileCatalog } from '../../src/core/catalog';
+import { compileCatalog, MAX_TREE_PAGES } from '../../src/core/catalog';
 import { publicVersions, type RegistryEnv } from '../lib/version-registry';
 import { mergeVersions, readStreamIndex } from '../lib/stream-index';
 
@@ -60,7 +60,7 @@ async function listItems(): Promise<any[]> {
   let url: string | null = TREE_URL;
   const items: any[] = [];
   const seen = new Set<string>();
-  for (let page = 0; url && page < 20; page++) {
+  for (let page = 0; url && page < MAX_TREE_PAGES; page++) {
     const response = await fetch(url, HF_CACHE);
     if (!response.ok) {
       if (!items.length) throw new Error(`bucket listing failed (HTTP ${response.status})`);
