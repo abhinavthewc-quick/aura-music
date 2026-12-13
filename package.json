@@ -15,7 +15,9 @@
     "test:telepathy": "bash experiments/telepathy/run-tests.sh -q",
     "audit:catalog": "node scripts/audit-catalog.mjs",
     "expand:catalog": "node scripts/expand-catalog.mjs",
-    "curate:catalog": "node scripts/curate-candidates.mjs"
+    "curate:catalog": "node scripts/curate-candidates.mjs",
+    "ingest:local": "node scripts/ingest-local.mjs",
+    "drip:dispatch": "node scripts/drip-dispatch.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",

@@ -40,3 +40,8 @@ blob-report/
 # Discovery output from scripts/expand-catalog.mjs — regenerable, and the raw
 # sweeps are large. Review candidates locally, do not commit the plan.
 catalog-plan/
+.venv-ingest/
+
+# Local ingest output from scripts/ingest-local.mjs (audio is uploaded to the
+# bucket, never committed).
+downloads/
