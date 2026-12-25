@@ -657,7 +657,10 @@ try {
           <div>
             <h2 class="ytm-section-title">Albums</h2>
           </div>
-          <button type="button" class="ytm-section-link" onclick="openHomeAlbums()" style="background:none;border:none;color:var(--text-sub);font-size:13px;font-weight:600;cursor:pointer">See all</button>
+          <div class="ytm-head-actions">
+            <button type="button" class="ytm-nav-chevron" data-album-arrow="-1" title="Previous albums" aria-label="Previous albums"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" class="ytm-nav-chevron" data-album-arrow="1" title="Next albums" aria-label="Next albums"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
         </div>
         <div class="ytm-albums-rail" id="homeAlbumsRail">
           <div class="album-card" aria-hidden="true">
@@ -729,6 +732,9 @@ try {
 
       <!-- View 3: Artist Songs Drill-Down View -->
       <section class="artist-detail-page" id="homeArtistDetailView" style="display:none"></section>
+
+      <!-- View 4: Album Songs Drill-Down View -->
+      <section class="album-detail-page" id="homeAlbumDetailView" style="display:none"></section>
     </div>
 
     <div class="tab-content" id="tabLibrary">

@@ -128,6 +128,10 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
 .album-card-sub { overflow: hidden; margin-top: 2px; color: var(--text-sub); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }
 .album-card[aria-hidden="true"] .album-card-name,
 .album-card[aria-hidden="true"] .album-card-sub { height: 10px; min-height: 0; }
+/* The old header link now lives where the rail ends, so it is reached by
+   swiping or scrolling through the albums. */
+.album-card-more-art { display: grid; place-items: center; width: 142px; height: 142px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-sub); font-size: 22px; transition: color var(--dur-fast), border-color var(--dur-fast); }
+.album-card-more:hover .album-card-more-art, .album-card-more:focus-visible .album-card-more-art { border-color: var(--accent); color: var(--accent); }
 .ytm-artist-card.grid-card { width: 100%; }
 .ytm-artist-card.grid-card .ytm-artist-art-wrap { width: 110px; height: 110px; max-width: 100%; }
 @media (max-width: 1100px) { .ytm-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -142,10 +146,14 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
   .quick-tile-soundscape { display: flex; }
   .soundscape-card { display: none; }
   .aura-pick { flex-basis: 158px; height: 180px; }
-  .recent-card, .spotlight-card { flex-basis: 120px; width: 120px; }
-  .recent-card img, .spotlight-card img { width: 120px; height: 120px; }
-  .album-card { flex-basis: 120px; width: 120px; }
-  .album-card-art { width: 120px; height: 120px; }
+  .recent-card, .spotlight-card { flex-basis: 140px; width: 140px; }
+  .recent-card img, .spotlight-card img { width: 140px; height: 140px; }
+  /* On phones the album sleeves match the Picked for you cards. */
+  .album-card { flex-basis: 158px; width: 158px; }
+  .album-card-art, .album-card-more-art { width: 158px; height: 158px; }
+  .ytm-track-art { flex-basis: 56px; width: 56px; height: 56px; }
+  .ytm-artist-card { flex-basis: 126px; }
+  .ytm-artist-art-wrap { width: 116px; height: 116px; }
   .ytm-artists-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 }
 @media (max-width: 420px) { .ytm-section-head { flex-wrap: wrap; gap: 8px; } .ytm-head-actions { margin-left: auto; } }
