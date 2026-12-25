@@ -4,9 +4,10 @@ import { playSong } from './player';
 import { escapeHtml } from './radio';
 import { DEFAULT_COVER } from '../core/catalog';
 import { $, state } from '../core/state';
-import { getArtistGroups } from './library';
+import { getArtistGroups, setLibView } from './library';
 import { goTab } from '../ui/nav';
 import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './artist-page';
+import { playTrackSequence } from './queue';
 /* ===== 3075-3096 ===== */
     export function setGreeting(){
       $('greetingLabel').textContent = timeGreeting();
@@ -36,6 +37,7 @@ import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './
       if(typeof updateDesktopHeroStats==='function') updateDesktopHeroStats();
       renderQuickPicks();
       renderFeaturedArtistsShelf();
+      renderHomeAlbums();
       const favCount = state.songs.filter(s=>s.favorite).length;
       const last = state.recentlyPlayed[0] ? state.songs.find(s=>s.id===state.recentlyPlayed[0].id) : null;
 
@@ -62,6 +64,88 @@ import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './
         </div>`
       ];
       $('quickGrid').innerHTML = tiles.join('');
+    }
+
+    /* Home Albums rail: grouped by album metadata, busiest albums first. */
+    const homeAlbums = new Map<string, { name: string; artist: string; img: string; songs: any[] }>();
+    let albumsRailKey = '';
+    const albumSkeleton = `
+      <div class="album-card" aria-hidden="true">
+        <div class="album-card-art skeleton-block"></div>
+        <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+        <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+      </div>`;
+
+    export function renderHomeAlbums(){
+      const rail = $('homeAlbumsRail');
+      const head = $('homeAlbumsHead');
+      if(!rail || !head) return;
+      homeAlbums.clear();
+      if(!state.songs || !state.songs.length){
+        if(state.catalogLoading){
+          if(albumsRailKey === 'loading') return;
+          albumsRailKey = 'loading';
+          head.style.display = '';
+          rail.style.display = '';
+          /* index.html ships the same skeleton cards; only fill an empty rail. */
+          if(!rail.querySelector('.skeleton-block')) rail.innerHTML = Array.from({length: 8}, () => albumSkeleton).join('');
+          return;
+        }
+        albumsRailKey = 'empty';
+        head.style.display = 'none';
+        rail.style.display = 'none';
+        rail.innerHTML = '';
+        return;
+      }
+      for(const song of state.songs){
+        const name = String(song.album || '').trim();
+        if(!name) continue;
+        let group = homeAlbums.get(name);
+        if(!group){ group = { name, artist: String(song.artist || '').trim(), img: '', songs: [] }; homeAlbums.set(name, group); }
+        group.songs.push(song);
+        if(!group.img && song.img) group.img = song.img;
+      }
+      const albums = [...homeAlbums.values()].sort((a, b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name));
+      if(!albums.length){
+        if(albumsRailKey === 'empty') return;
+        albumsRailKey = 'empty';
+        head.style.display = 'none';
+        rail.style.display = 'none';
+        rail.innerHTML = '';
+        return;
+      }
+      const shown = albums.slice(0, 16);
+      const key = shown.map(a => a.name + '|' + a.artist + '|' + a.img + '|' + a.songs.length).join('~');
+      if(key === albumsRailKey) return;
+      albumsRailKey = key;
+      head.style.display = '';
+      rail.style.display = '';
+      rail.innerHTML = shown.map(a => `
+        <button type="button" class="album-card" data-play-album="${escapeHtml(a.name)}" title="${escapeHtml(a.name)}">
+          <div class="album-card-art">
+            <img src="${escapeHtml(a.img || DEFAULT_COVER)}" alt="${escapeHtml(a.name)}" loading="lazy" decoding="async">
+            <span class="album-card-play"><i class="fa-solid fa-play"></i></span>
+          </div>
+          <div class="album-card-name">${escapeHtml(a.name)}</div>
+          <div class="album-card-sub">${escapeHtml(a.artist || 'Various artists')} · ${a.songs.length} track${a.songs.length !== 1 ? 's' : ''}</div>
+        </button>
+      `).join('');
+    }
+
+    export function playAlbum(albumName: string, shuffle = false){
+      const album = homeAlbums.get(albumName);
+      if(!album || !album.songs.length) return;
+      const first = shuffle ? album.songs[Math.floor(Math.random() * album.songs.length)] : album.songs[0];
+      playTrackSequence(album.songs.map(song => song.id), {
+        source: 'library', collectionId: 'album:' + albumName, label: albumName,
+        startId: first.id, shuffle,
+      });
+    }
+
+    export function openHomeAlbums(){
+      goTab('tabLibrary');
+      setLibView('albums');
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
     /* Actual library collections, not speculative mood recommendations. */
@@ -348,6 +432,12 @@ import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './
     }
 
     document.addEventListener('click', (event) => {
+      const albumButton = (event.target as Element).closest<HTMLElement>('[data-play-album]');
+      if (albumButton) {
+        const album = homeAlbums.get(albumButton.dataset.playAlbum || '');
+        if (album) playAlbum(album.name);
+        return;
+      }
       const button = (event.target as Element).closest<HTMLElement>('[data-open-artist]');
       if (!button) return;
       const artist = getAllArtists().find(entry => entry.key === button.dataset.openArtist);
@@ -366,6 +456,7 @@ import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './
       (window as any).openArtistDetail = openArtistDetail;
       (window as any).closeArtistDetail = closeArtistDetail;
       (window as any).playArtistSongs = playArtistSongs;
+      (window as any).openHomeAlbums = openHomeAlbums;
     }
 
     /* Spotlights use the same artist names and collections as the directory. */

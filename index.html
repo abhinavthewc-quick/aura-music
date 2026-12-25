@@ -462,59 +462,42 @@ try {
       <!-- View 1: Main Home Content -->
       <div id="homeMainView">
         <!-- The greeting ids stay: four modules write the signed-in name and the time of day into them. -->
-        <h2 class="home-greeting"><em id="greetingLabel">Good evening</em><span id="displayUserName">User</span></h2>
+<h2 class="home-greeting"><em id="greetingLabel">Good evening</em><span id="displayUserName">User</span></h2>
 
-        <!-- Featured Artists Shelf (Always visible on home) -->
-        <div class="ytm-section-head" style="margin-top:4px">
-          <div>
-            <h2 class="ytm-section-title">Artists</h2>
+<div class="aura-picks">
+          <div class="aura-picks-head">
+            <h3>Picked for you</h3>
+            <button type="button" class="aura-picks-refresh" onclick="renderAuraPicks(true)"><i class="fa-solid fa-shuffle"></i> New mix</button>
           </div>
-          <button type="button" class="ytm-section-link" onclick="openHomeArtistsTab()" style="background:none;border:none;color:var(--text-sub);font-size:13px;font-weight:600;cursor:pointer">See all</button>
-        </div>
-        <div class="ytm-artists-shelf" id="homeFeaturedArtistsShelf">
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-picks-scroll" id="auraPicksScroll">
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
-          <div class="ytm-artist-card" aria-hidden="true">
-            <div class="ytm-artist-art-wrap skeleton-block"></div>
-            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
-            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          <div class="aura-pick" aria-hidden="true">
+            <div class="aura-pick-ph skeleton-block"></div>
           </div>
         </div>
+        </div>
 
-        <div class="ytm-section-head" style="margin-top:20px">
+<div class="ytm-section-head" style="margin-top:20px">
           <div>
             <h2 class="ytm-section-title">Quick picks</h2>
           </div>
@@ -612,45 +595,111 @@ try {
           </div>
         </div>
 
-        <div class="quick-grid" id="quickGrid"></div>
+<!-- Featured Artists Shelf (Always visible on home) -->
+        <div class="ytm-section-head" style="margin-top:4px">
+          <div>
+            <h2 class="ytm-section-title">Artists</h2>
+          </div>
+          <button type="button" class="ytm-section-link" onclick="openHomeArtistsTab()" style="background:none;border:none;color:var(--text-sub);font-size:13px;font-weight:600;cursor:pointer">See all</button>
+        </div>
+        <div class="ytm-artists-shelf" id="homeFeaturedArtistsShelf">
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="ytm-artist-card" aria-hidden="true">
+            <div class="ytm-artist-art-wrap skeleton-block"></div>
+            <div class="ytm-artist-name skeleton-block skeleton-line" style="width:72%;margin-top:8px"></div>
+            <div class="ytm-artist-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+        </div>
+
+        <div class="ytm-section-head" id="homeAlbumsHead" style="margin-top:20px">
+          <div>
+            <h2 class="ytm-section-title">Albums</h2>
+          </div>
+          <button type="button" class="ytm-section-link" onclick="openHomeAlbums()" style="background:none;border:none;color:var(--text-sub);font-size:13px;font-weight:600;cursor:pointer">See all</button>
+        </div>
+        <div class="ytm-albums-rail" id="homeAlbumsRail">
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+        </div>
+
+<div class="quick-grid" id="quickGrid"></div>
 
         <div class="soundscape-card" onclick="openEffects()">
           <div class="soundscape-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
           <div class="soundscape-text"><b>Soundscape</b><span>Rain, fire, birds, cafe ambience, spatial &amp; muffle controls</span></div>
           <button type="button" class="soundscape-btn" onclick="event.stopPropagation();openEffects()">Tune ambience</button>
-        </div>
-
-        <div class="aura-picks">
-          <div class="aura-picks-head">
-            <h3>Picked for you</h3>
-            <button type="button" class="aura-picks-refresh" onclick="renderAuraPicks(true)"><i class="fa-solid fa-shuffle"></i> New mix</button>
-          </div>
-          <div class="aura-picks-scroll" id="auraPicksScroll">
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-          <div class="aura-pick" aria-hidden="true">
-            <div class="aura-pick-ph skeleton-block"></div>
-          </div>
-        </div>
         </div>
 
         <div id="recentSection" style="display:none;margin-bottom:20px">
