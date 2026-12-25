@@ -7,7 +7,7 @@ import { $, state } from '../core/state';
 import { getArtistGroups, setLibView } from './library';
 import { goTab } from '../ui/nav';
 import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './artist-page';
-import { playTrackSequence } from './queue';
+import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
 /* ===== 3075-3096 ===== */
     export function setGreeting(){
       $('greetingLabel').textContent = timeGreeting();
@@ -67,7 +67,6 @@ import { playTrackSequence } from './queue';
     }
 
     /* Home Albums rail: grouped by album metadata, busiest albums first. */
-    const homeAlbums = new Map<string, { name: string; artist: string; img: string; songs: any[] }>();
     let albumsRailKey = '';
     const albumSkeleton = `
       <div class="album-card" aria-hidden="true">
@@ -80,7 +79,6 @@ import { playTrackSequence } from './queue';
       const rail = $('homeAlbumsRail');
       const head = $('homeAlbumsHead');
       if(!rail || !head) return;
-      homeAlbums.clear();
       if(!state.songs || !state.songs.length){
         if(state.catalogLoading){
           if(albumsRailKey === 'loading') return;
@@ -97,15 +95,7 @@ import { playTrackSequence } from './queue';
         rail.innerHTML = '';
         return;
       }
-      for(const song of state.songs){
-        const name = String(song.album || '').trim();
-        if(!name) continue;
-        let group = homeAlbums.get(name);
-        if(!group){ group = { name, artist: String(song.artist || '').trim(), img: '', songs: [] }; homeAlbums.set(name, group); }
-        group.songs.push(song);
-        if(!group.img && song.img) group.img = song.img;
-      }
-      const albums = [...homeAlbums.values()].sort((a, b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name));
+      const albums = getAlbumGroups();
       if(!albums.length){
         if(albumsRailKey === 'empty') return;
         albumsRailKey = 'empty';
@@ -115,37 +105,75 @@ import { playTrackSequence } from './queue';
         return;
       }
       const shown = albums.slice(0, 16);
-      const key = shown.map(a => a.name + '|' + a.artist + '|' + a.img + '|' + a.songs.length).join('~');
+      const key = shown.map(a => a.name + '|' + a.artist + '|' + a.cover + '|' + a.songs.length).join('~') + '|all:' + albums.length;
       if(key === albumsRailKey) return;
       albumsRailKey = key;
       head.style.display = '';
       rail.style.display = '';
       rail.innerHTML = shown.map(a => `
-        <button type="button" class="album-card" data-play-album="${escapeHtml(a.name)}" title="${escapeHtml(a.name)}">
+        <button type="button" class="album-card" data-open-album="${escapeHtml(a.name)}" title="${escapeHtml(a.name)}">
           <div class="album-card-art">
-            <img src="${escapeHtml(a.img || DEFAULT_COVER)}" alt="${escapeHtml(a.name)}" loading="lazy" decoding="async">
-            <span class="album-card-play"><i class="fa-solid fa-play"></i></span>
+            <img src="${escapeHtml(a.cover || DEFAULT_COVER)}" alt="${escapeHtml(a.name)}" loading="lazy" decoding="async">
+            <span class="album-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span>
           </div>
           <div class="album-card-name">${escapeHtml(a.name)}</div>
           <div class="album-card-sub">${escapeHtml(a.artist || 'Various artists')} · ${a.songs.length} track${a.songs.length !== 1 ? 's' : ''}</div>
         </button>
-      `).join('');
+      `).join('') + `
+        <button type="button" class="album-card album-card-more" data-open-home-albums title="See all albums">
+          <div class="album-card-more-art"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></div>
+          <div class="album-card-name">See all</div>
+          <div class="album-card-sub">${albums.length} album${albums.length !== 1 ? 's' : ''}</div>
+        </button>
+      `;
     }
 
-    export function playAlbum(albumName: string, shuffle = false){
-      const album = homeAlbums.get(albumName);
-      if(!album || !album.songs.length) return;
-      const first = shuffle ? album.songs[Math.floor(Math.random() * album.songs.length)] : album.songs[0];
-      playTrackSequence(album.songs.map(song => song.id), {
-        source: 'library', collectionId: 'album:' + albumName, label: albumName,
-        startId: first.id, shuffle,
-      });
+    export function scrollHomeAlbums(direction: number){
+      const rail = $('homeAlbumsRail');
+      if(!rail) return;
+      rail.scrollBy({ left: direction * Math.max(rail.clientWidth * 0.8, 220), behavior: 'smooth' });
     }
 
     export function openHomeAlbums(){
       goTab('tabLibrary');
       setLibView('albums');
       window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    let openAlbumName = '';
+    let albumsReturnScroll = 0;
+    function mountHomeAlbumDetail(album: AlbumEntry){
+      const detailView = $('homeAlbumDetailView');
+      if(detailView) renderAlbumPage(detailView, album, { prefix: 'album', onBack: closeAlbumDetail, backLabel: 'Back' });
+    }
+
+    /* Opening an album shows its sleeve and every track, like the artist page.
+       Playing starts from the Play all / Shuffle buttons or any track row. */
+    export function openAlbumDetail(albumName: string){
+      const album = getAlbumGroups().find(a => a.name === albumName);
+      if(!album) return;
+      openAlbumName = album.name;
+      albumsReturnScroll = window.scrollY;
+      const mainView = $('homeMainView');
+      const artistsView = $('homeArtistsView');
+      const artistDetail = $('homeArtistDetailView');
+      const albumDetail = $('homeAlbumDetailView');
+      $('tabHome')?.classList.add('artist-detail-open', 'album-detail-open');
+      if(mainView) mainView.style.display = 'none';
+      if(artistsView) artistsView.style.display = 'none';
+      if(artistDetail) artistDetail.style.display = 'none';
+      if(albumDetail) albumDetail.style.display = 'block';
+      mountHomeAlbumDetail(album);
+      goTab('tabHome');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      $('albumName')?.focus({ preventScroll: true });
+    }
+
+    export function closeAlbumDetail(){
+      openAlbumName = '';
+      const back = albumsReturnScroll;
+      showDefaultHomeView();
+      requestAnimationFrame(() => window.scrollTo({ top: back, behavior: 'instant' }));
     }
 
     /* Actual library collections, not speculative mood recommendations. */
@@ -375,9 +403,11 @@ import { playTrackSequence } from './queue';
       const mainView = $('homeMainView');
       const artistsView = $('homeArtistsView');
       const detailView = $('homeArtistDetailView');
-      $('tabHome')?.classList.remove('artist-detail-open');
+      const albumDetail = $('homeAlbumDetailView');
+      $('tabHome')?.classList.remove('artist-detail-open', 'album-detail-open');
       if (mainView) mainView.style.display = 'none';
       if (detailView) detailView.style.display = 'none';
+      if (albumDetail) albumDetail.style.display = 'none';
       if (artistsView) {
         artistsView.style.display = 'block';
         renderArtistsFullGrid();
@@ -388,9 +418,11 @@ import { playTrackSequence } from './queue';
       const mainView = $('homeMainView');
       const artistsView = $('homeArtistsView');
       const detailView = $('homeArtistDetailView');
-      $('tabHome')?.classList.remove('artist-detail-open');
+      const albumDetail = $('homeAlbumDetailView');
+      $('tabHome')?.classList.remove('artist-detail-open', 'album-detail-open');
       if (artistsView) artistsView.style.display = 'none';
       if (detailView) detailView.style.display = 'none';
+      if (albumDetail) albumDetail.style.display = 'none';
       if (mainView) mainView.style.display = 'block';
     }
 
@@ -404,12 +436,16 @@ import { playTrackSequence } from './queue';
         songs: state.songs.filter(s => (s.artist || '').toLowerCase().includes(artistName.toLowerCase()))
       };
 
+      openAlbumName = '';
       const mainView = $('homeMainView');
       const artistsView = $('homeArtistsView');
       const detailView = $('homeArtistDetailView');
+      const albumDetail = $('homeAlbumDetailView');
+      $('tabHome')?.classList.remove('album-detail-open');
       $('tabHome')?.classList.add('artist-detail-open');
       if (mainView) mainView.style.display = 'none';
       if (artistsView) artistsView.style.display = 'none';
+      if (albumDetail) albumDetail.style.display = 'none';
       if (detailView) detailView.style.display = 'block';
 
       if (detailView) renderArtistPage(detailView, artist, { prefix: 'artist', onBack: closeArtistDetail });
@@ -432,20 +468,26 @@ import { playTrackSequence } from './queue';
     }
 
     document.addEventListener('click', (event) => {
-      const albumButton = (event.target as Element).closest<HTMLElement>('[data-play-album]');
-      if (albumButton) {
-        const album = homeAlbums.get(albumButton.dataset.playAlbum || '');
-        if (album) playAlbum(album.name);
-        return;
-      }
-      const button = (event.target as Element).closest<HTMLElement>('[data-open-artist]');
+      const target = event.target as Element;
+      const arrow = target.closest<HTMLElement>('[data-album-arrow]');
+      if (arrow) { scrollHomeAlbums(Number(arrow.dataset.albumArrow) || 1); return; }
+      const albumButton = target.closest<HTMLElement>('[data-open-album]');
+      if (albumButton) { openAlbumDetail(albumButton.dataset.openAlbum || ''); return; }
+      if (target.closest<HTMLElement>('[data-open-home-albums]')) { openHomeAlbums(); return; }
+      const button = target.closest<HTMLElement>('[data-open-artist]');
       if (!button) return;
       const artist = getAllArtists().find(entry => entry.key === button.dataset.openArtist);
       if (artist) openArtistDetail(artist.name);
     });
 
     window.addEventListener('aura:library-changed', () => {
-      if (!$('tabHome')?.classList.contains('artist-detail-open')) return;
+      const tab = $('tabHome');
+      if (tab?.classList.contains('album-detail-open') && openAlbumName) {
+        const album = getAlbumGroups().find(a => a.name === openAlbumName);
+        if (album) mountHomeAlbumDetail(album);
+        return;
+      }
+      if (!tab?.classList.contains('artist-detail-open')) return;
       const name = $('artistName')?.textContent;
       const artist = getAllArtists().find(entry => entry.name === name);
       if (artist) renderArtistPage($('homeArtistDetailView'), artist, { prefix: 'artist', onBack: closeArtistDetail });
@@ -457,6 +499,8 @@ import { playTrackSequence } from './queue';
       (window as any).closeArtistDetail = closeArtistDetail;
       (window as any).playArtistSongs = playArtistSongs;
       (window as any).openHomeAlbums = openHomeAlbums;
+      (window as any).openAlbumDetail = openAlbumDetail;
+      (window as any).closeAlbumDetail = closeAlbumDetail;
     }
 
     /* Spotlights use the same artist names and collections as the directory. */

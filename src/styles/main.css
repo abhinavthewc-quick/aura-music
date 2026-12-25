@@ -3,6 +3,7 @@
    the markup they style. critical.css holds the rest. */
 @import './library.css';
 @import './artists.css';
+@import './album-page.css';
 @import './search.css';
 @import './full-player.css';
 @import './audio-versions.css';

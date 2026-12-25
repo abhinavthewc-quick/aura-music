@@ -11,6 +11,7 @@ import { goTab } from '../ui/nav';
 import { $, getPlayCount, persistLikedHistory, rebuildSongs, recordPlayCount, savedLikeMap, setHfTracks, state, trackKey } from '../core/state';
 import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } from './artist-page';
 import { recordCloudPlay } from '../core/user-sync';
+import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
 /* ===== 3006-3012 ===== */
     /* Library Count */
     /* Home sections rebuild a lot of markup; coalesce the many callers
@@ -421,11 +422,13 @@ import { recordCloudPlay } from '../core/user-sync';
 
 /* ===== Library tab view switcher: Tracks / Artists / Albums / Films ===== */
     let libView = 'tracks';
+    let currentAlbumKey: string | null = null;
     const libGroupIndex = new Map<string, number[]>();
 
     export function setLibView(v){
       libView = v === 'artists' || v === 'albums' || v === 'films' ? v : 'tracks';
       currentArtistKey = null;   // any explicit view switch leaves artist pages
+      currentAlbumKey = null;
       document.querySelectorAll('#libViewSeg .lib-seg-btn').forEach(b => {
         b.classList.toggle('active', (b as HTMLElement).dataset.view === libView);
       });
@@ -532,6 +535,7 @@ import { recordCloudPlay } from '../core/user-sync';
       const groups = artistGroupsCache.length ? artistGroupsCache : getArtistGroups();
       artistGroupsCache = groups;
       currentArtistKey = groups[i] ? groups[i].key : null;
+      currentAlbumKey = null;
       libView = 'artists';
       document.querySelectorAll('#libViewSeg .lib-seg-btn').forEach(b => {
         b.classList.toggle('active', (b as HTMLElement).dataset.view === 'artists');
@@ -556,6 +560,65 @@ import { recordCloudPlay } from '../core/user-sync';
       $('fullPlayerOverlay').classList.add('active');
     }
     export function shuffleArtist(i){ playArtist(i, true); }
+
+    /* Library › Albums: a grid of sleeves that opens an album page with its
+       full track list. Tiles share the Home rail's album list, so both views
+       agree on names, artwork and track counts. */
+    let albumGroupsCache: AlbumEntry[] = [];
+
+    function albumTileHTML(a: AlbumEntry, i: number){
+      const count = a.songs.length;
+      return `<button type="button" class="album-tile" data-lib-album="${i}" title="${escapeHtml(a.name)}">
+        <span class="album-tile-art"><img src="${escapeHtml(a.cover || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async"></span>
+        <span class="album-tile-name">${escapeHtml(a.name)}</span>
+        <span class="album-tile-sub">${escapeHtml(a.artist || 'Various artists')} · ${count} track${count !== 1 ? 's' : ''}</span>
+      </button>`;
+    }
+
+    function renderLibraryAlbums(){
+      const c = $('librarySongList');
+      const heading = $('allTracksSection');
+      albumGroupsCache = getAlbumGroups();
+      if(!albumGroupsCache.length){
+        if(heading) heading.style.display = 'none';
+        c.innerHTML = state.catalogLoading
+          ? skeletonRows(6)
+          : stateHTML('empty','No album metadata yet','Album data arrives with manifest.json after the next managed workflow run.');
+        return;
+      }
+      if(heading){ heading.style.display = ''; heading.textContent = 'Albums'; }
+      if(currentAlbumKey != null){
+        const album = albumGroupsCache.find(a => a.key === currentAlbumKey);
+        if(album){
+          if(heading) heading.style.display = 'none';
+          c.innerHTML = '<section class="artist-detail-page album-detail-page"></section>';
+          renderAlbumPage(c.firstElementChild as HTMLElement, album, {
+            prefix: 'libraryAlbum', backLabel: 'Back to Albums',
+            onBack: () => { setLibView('albums'); document.querySelector<HTMLElement>('#libViewSeg [data-view="albums"]')?.focus({ preventScroll: true }); },
+          });
+          return;
+        }
+        currentAlbumKey = null;
+      }
+      c.innerHTML = `<div class="album-grid">${albumGroupsCache.map((a, i) => albumTileHTML(a, i)).join('')}</div>`;
+    }
+
+    export function openLibAlbum(i: number){
+      const albums = albumGroupsCache.length ? albumGroupsCache : getAlbumGroups();
+      albumGroupsCache = albums;
+      const album = albums[i];
+      if(!album) return;
+      currentAlbumKey = album.key;
+      currentArtistKey = null;
+      libView = 'albums';
+      document.querySelectorAll('#libViewSeg .lib-seg-btn').forEach(b => {
+        b.classList.toggle('active', (b as HTMLElement).dataset.view === 'albums');
+      });
+      goTab('tabLibrary');
+      renderLibrary();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      $('libraryAlbumName')?.focus({ preventScroll: true });
+    }
 
     /* Soundtrack credit lives in the album/title as (From "Film Name" …) */
     const FILM_RE = /\(\s*From\s+[“"「＂]([^”"」＂]+)[”"」＂]/i;
@@ -665,6 +728,8 @@ import { recordCloudPlay } from '../core/user-sync';
       c.addEventListener('click', (event) => {
         const target = event.target as HTMLElement | null;
         if (target?.closest?.('[data-lib-more]')) { appendLibChunk(); return; }
+        const albumTile = target?.closest?.('[data-lib-album]') as HTMLElement | null;
+        if (albumTile?.dataset.libAlbum) { event.stopPropagation(); openLibAlbum(Number(albumTile.dataset.libAlbum)); return; }
         const gplay = target?.closest?.('[data-gplay]') as HTMLElement | null;
         if (gplay?.dataset.gplay) { event.stopPropagation(); playLibGroup(gplay.dataset.gplay); return; }
         const expand = target?.closest?.('[data-gexpand]') as HTMLElement | null;
@@ -766,10 +831,14 @@ import { recordCloudPlay } from '../core/user-sync';
         });
       }else if(libView==='artists'){
         renderLibraryArtists();
+      }else if(libView==='albums'){
+        renderLibraryAlbums();
       }else{
         renderGroups(libView);
       }
-      $('tabLibrary')?.classList.toggle('artist-detail-open', libView === 'artists' && currentArtistKey != null && !!c.querySelector('.artist-detail-page'));
+      const detailOpen = (libView === 'artists' && currentArtistKey != null && !!c.querySelector('.artist-detail-page')) ||
+        (libView === 'albums' && currentAlbumKey != null && !!c.querySelector('.album-detail-page'));
+      $('tabLibrary')?.classList.toggle('artist-detail-open', detailOpen);
       updateLibNowPlaying();
       if($('statsPanel').style.display!=='none') renderStatsPanel();
     }

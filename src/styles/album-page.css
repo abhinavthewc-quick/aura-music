@@ -1,0 +1,24 @@
+/* Album detail page: large sleeve, title and actions, then the full track list.
+   The root also carries .artist-detail-page, so it inherits the dark/light
+   detail colours and the quiet track-row styles from artists.css. */
+.album-detail-page { width: 100%; min-width: 0; padding-bottom: 32px; }
+.album-hero { display: flex; flex-direction: column; gap: 16px; padding: 4px 5px 22px; }
+.album-hero-art { align-self: center; width: min(68vw, 300px); aspect-ratio: 1 / 1; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); box-shadow: 0 18px 40px rgba(0, 0, 0, .38); }
+.album-hero-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.album-hero-main { min-width: 0; }
+.album-hero-name { margin: 0; color: var(--artist-text, var(--text)); font-size: clamp(23px, 6.2vw, 32px); font-weight: 700; line-height: 1.18; letter-spacing: -.4px; overflow-wrap: anywhere; }
+.album-hero-name:focus { outline: none; }
+.album-hero-artist { margin: 10px 0 0; color: var(--artist-secondary, var(--text-sub)); font-size: 15px; font-weight: 500; line-height: 1.35; }
+.album-hero-meta { margin: 5px 0 0; color: var(--artist-muted, var(--text-sub)); font-size: 13px; line-height: 1.4; }
+.album-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.album-songs-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 5px 8px; }
+.album-songs-title { margin: 0; color: var(--artist-text, var(--text)); font-size: 19px; font-weight: 700; }
+.album-songs-count { color: var(--artist-muted, var(--text-sub)); font-size: 13px; }
+.album-songs-list .album-song-row { min-height: 58px; }
+@media (min-width: 900px) {
+  .album-detail-page { max-width: 860px; margin-inline: auto; }
+  .album-hero { flex-direction: row; align-items: flex-end; gap: 26px; padding: 8px 5px 26px; }
+  .album-hero-art { align-self: auto; flex: 0 0 230px; width: 230px; }
+  .album-hero-main { flex: 1; padding-bottom: 6px; }
+  .album-hero-name { font-size: clamp(28px, 2.6vw, 36px); }
+}
