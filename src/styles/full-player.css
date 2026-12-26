@@ -53,14 +53,14 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
    and the wave rolls through it. Clipping the path itself would move the
    window with the wave and the animation would not show. */
 .full-wave-svg { display: block; width: 100%; height: 22px; overflow: visible; clip-path: inset(0 calc(100% - var(--wave-pct, 0%)) 0 0); }
-.full-wave-rest { fill: none; stroke: rgba(255, 255, 255, .3); stroke-width: 2.5; stroke-linecap: round; clip-path: inset(0 0 0 var(--wave-pct, 0%)); }
-body.light-theme .full-wave-rest { stroke: rgba(0, 0, 0, .28); }
-.full-wave-played { fill: none; stroke: var(--text); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; animation: full-wave-drift 3.4s linear infinite; animation-play-state: paused; }
+.full-wave-rest { fill: none; stroke: rgba(255, 255, 255, .22); stroke-width: 1.5; stroke-linecap: round; clip-path: inset(0 0 0 var(--wave-pct, 0%)); }
+body.light-theme .full-wave-rest { stroke: rgba(0, 0, 0, .2); }
+.full-wave-played { fill: none; stroke: var(--text); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; animation: full-wave-drift 3.4s linear infinite; animation-play-state: paused; }
+.full-wave-head { position: absolute; top: 50%; left: var(--wave-pct, 0%); width: 3px; height: 20px; border-radius: var(--radius-pill); background: var(--text); transform: translate(-50%, -50%); box-shadow: 0 0 6px var(--text); }
 /* The wave only moves while the track plays, and stops once it pauses. */
 .full-player-overlay:not(.art-paused) .full-wave-played { animation-play-state: running; }
 @keyframes full-wave-drift { from { transform: translateX(0); } to { transform: translateX(var(--wave-shift, -25px)); } }
 @media (prefers-reduced-motion: reduce) { .full-wave-played { animation: none; } }
-.full-wave-head { position: absolute; top: 50%; left: var(--wave-pct, 0%); width: 4px; height: 16px; border-radius: var(--radius-pill); background: var(--text); transform: translate(-50%, -50%); }
 .full-seek-slider-wrap:has(.full-seek-slider:focus-visible) .full-wave { outline: 2px solid var(--accent); outline-offset: 4px; }
 .full-seek-slider { appearance: none; position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; opacity: 0; cursor: pointer; }
 .full-seek-times { display: flex; justify-content: space-between; margin-top: 8px; color: var(--text-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
