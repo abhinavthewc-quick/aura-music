@@ -1,6 +1,6 @@
 /* Library-only search: it lives on Home, categories are filters rather than
    acquisition tiles, and the results open directly beneath the field. */
-.home-search { margin-bottom: 18px; }
+.home-search { margin-bottom: 10px; }
 /* The field reads as the page's own control, not a toolbar, so it stops
    growing with the desktop column. */
 @media (min-width: 900px) { .home-search .srch-bar-row { max-width: min(760px, 100%); } }

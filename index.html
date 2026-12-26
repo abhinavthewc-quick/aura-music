@@ -430,14 +430,6 @@ try {
 
     <div class="tab-content active" id="tabHome">
       <div class="home-ambient" aria-hidden="true"></div>
-      <nav class="ytm-chips-bar home-topnav" id="ytmMoodChips" aria-label="Home sections">
-        <button type="button" class="home-topnav-add" onclick="openPlaylistModal()" title="New playlist" aria-label="New playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
-        <button type="button" class="ytm-chip" data-destination="albums" id="homeAlbumsChip">Albums</button>
-        <button type="button" class="ytm-chip" data-mood="artists" id="homeArtistsChip">Artists</button>
-        <button type="button" class="ytm-chip" data-mood="favorites">Favorites</button>
-        <button type="button" class="ytm-chip" data-mood="recent">Recent</button>
-      </nav>
-
       <section class="home-search" id="homeSearch" aria-label="Search your library">
         <div class="srch-bar-row">
           <div class="search-bar srch-bar" id="searchBarWrap" role="search">
@@ -458,6 +450,15 @@ try {
           <button type="button" class="home-search-more" id="searchMoreBtn" hidden>Show more</button>
         </div>
       </section>
+
+      <nav class="ytm-chips-bar home-topnav" id="ytmMoodChips" aria-label="Home sections">
+        <button type="button" class="home-topnav-add" onclick="openPlaylistModal()" title="New playlist" aria-label="New playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+        <button type="button" class="ytm-chip active" data-mood="all" id="homeAllChip">All</button>
+        <button type="button" class="ytm-chip" data-destination="albums" id="homeAlbumsChip">Albums</button>
+        <button type="button" class="ytm-chip" data-mood="artists" id="homeArtistsChip">Artists</button>
+        <button type="button" class="ytm-chip" data-mood="favorites">Favorites</button>
+        <button type="button" class="ytm-chip" data-mood="recent">Recent</button>
+      </nav>
 
 
       <!-- View 1: Main Home Content -->
@@ -679,6 +680,9 @@ try {
 
         <div class="ytm-section-head" style="margin-top:8px">
           <h2 class="ytm-section-title">From your library</h2>
+          <div class="ytm-head-actions">
+            <button type="button" class="ytm-nav-chevron" data-open-library-tracks title="Open the full library" aria-label="Open the full library"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
         </div>
         <div class="song-list" id="songList"></div>
         <button type="button" class="see-all-row" data-open-library-tracks title="See all songs in your library" aria-label="See all songs in your library">
@@ -898,9 +902,8 @@ try {
       <div class="full-seek-slider-wrap">
         <div class="full-wave" id="fullWave" aria-hidden="true">
           <svg class="full-wave-svg" viewBox="0 0 100 20" preserveAspectRatio="none">
-            <defs><clipPath id="fullWaveClip"><rect id="fullWaveClipRect" x="0" y="0" width="0" height="20"></rect></clipPath></defs>
             <path class="full-wave-rest" d="M0 10 H100" vector-effect="non-scaling-stroke"></path>
-            <path class="full-wave-played" id="fullWavePlayed" clip-path="url(#fullWaveClip)" vector-effect="non-scaling-stroke"></path>
+            <path class="full-wave-played" id="fullWavePlayed" vector-effect="non-scaling-stroke"></path>
           </svg>
           <span class="full-wave-head" id="fullWaveHead"></span>
         </div>

@@ -93,7 +93,7 @@ import { state } from '../core/state';
   /* ---- waveform seek line ---- */
   /* A smooth sine-like path spans the whole rail. Progress only decides how
      much of it is revealed, so the wave keeps a stable shape while playing. */
-  const wave = $('fullWave'), wavePlayed = $('fullWavePlayed'), waveClip = $('fullWaveClipRect');
+  const wave = $('fullWave'), wavePlayed = $('fullWavePlayed');
   (function buildWave(){
     if(!wavePlayed) return;
     /* The path runs past both ends of the rail. CSS then slides it left by
@@ -128,7 +128,6 @@ import { state } from '../core/state';
   let edgeDragActive = false;
   function applyMiniProgress(pct, animate=true){
     if(wave) wave.style.setProperty('--wave-pct', pct + '%');
-    if(waveClip) waveClip.setAttribute('width', String(Math.max(0, Math.min(100, pct))));
     if(miniProgressFill && miniProgressTrack){
       miniProgressFill.style.transition = animate ? 'transform .1s linear' : 'none';
       miniProgressFill.style.transform = `scaleX(${pct / 100})`;
