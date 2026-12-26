@@ -109,6 +109,8 @@ import { state } from '../core/state';
       i++;
     }
     wavePlayed.setAttribute('d', d);
+    wavePlayed.setAttribute('vector-effect', 'non-scaling-stroke');
+    wavePlayed.style.clipPath = `inset(0 calc(100% - ${pad.toFixed(3)}px) 0 0)`;
     if(wave) wave.style.setProperty('--wave-shift', `-${pad.toFixed(2)}px`);
   })();
 
