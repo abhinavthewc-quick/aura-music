@@ -91,28 +91,102 @@ import { state } from '../core/state';
   };
 
   /* ---- waveform seek line ---- */
-  /* A smooth sine-like path spans the whole rail. Progress only decides how
-     much of it is revealed, so the wave keeps a stable shape while playing. */
-  const wave = $('fullWave'), wavePlayed = $('fullWavePlayed');
-  (function buildWave(){
-    if(!wavePlayed) return;
-    /* The path runs past both ends of the rail. CSS then slides it left by
-       exactly three wave cycles, a whole number, so the loop has no seam and
-       the played part drifts like water while the rest stays a flat rail.
-       The clip rect is in user units (0-100), so the extra path stays hidden. */
-    const cycles = 20, cycle = 100 / cycles, step = cycle / 2, pad = cycle * 3;
-    let d = `M${-pad.toFixed(2)} 10`;
-    let i = 0;
-    for(let x = -pad; x < 100 + pad - 0.01; x += step){
-      const mid = x + step / 2, end = x + step;
-      d += ` Q ${mid.toFixed(2)} ${i % 2 ? 16 : 4} ${end.toFixed(2)} 10`;
-      i++;
+  /* The full player now uses the same SVG structure as the uploaded wave code:
+     a resting line for the unplayed part, an animated wave path for the played
+     part, and a vertical playhead thumb. It updates from the real audio state
+     each frame, so the bar stays in sync with playback and with seeking. */
+  const fullWave = $('fullWave'), fullWaveSvg = $('fullWaveSvg');
+  const fullWaveRest = $('fullWaveRest'), fullWavePath = $('fullWavePath'), fullWaveThumb = $('fullWaveThumb');
+  const fullCurrentTime = $('fullCurrentTime'), fullDurationTime = $('fullDurationTime');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  let fullPhase = 0, fullLastTs = performance.now();
+  let fullWidth = 100;
+  let fullDragging = false;
+  let fullIsPlaying = state.isPlaying;
+
+  function fullWaveFmt(sec){
+    const s = Math.max(0, Math.floor(sec || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function fullWaveRender(now){
+    const dt = (now - fullLastTs) / 1000;
+    fullLastTs = now;
+    if(fullIsPlaying && !reduceMotion.matches) fullPhase += dt * 3.6;
+
+    if(fullWaveSvg){
+      const barW = fullWave.clientWidth || 320;
+      if(barW > 0 && Math.abs(barW - fullWidth) > 1) fullWidth = barW;
+      fullWaveSvg.setAttribute('viewBox', `0 0 ${fullWidth} 28`);
     }
-    wavePlayed.setAttribute('d', d);
-    wavePlayed.setAttribute('vector-effect', 'non-scaling-stroke');
-    wavePlayed.style.clipPath = `inset(0 calc(100% - ${pad.toFixed(3)}px) 0 0)`;
-    if(wave) wave.style.setProperty('--wave-shift', `-${pad.toFixed(2)}px`);
-  })();
+
+    const audio = state.audio;
+    const dur = isFinite(audio?.duration) ? audio.duration : 0;
+    const t = isFinite(audio?.currentTime) ? audio.currentTime : 0;
+    const p = dur > 0 ? Math.min(1, Math.max(0, t / dur)) : 0;
+    const x = Math.max(3, p * fullWidth);
+    const W = fullWidth;
+
+    if(fullWavePath){
+      let d = 'M0 14';
+      for(let i = 0; i <= x; i += 3){
+        const y = 14 + Math.sin(i / 9 - fullPhase) * 4;
+        d += ` L${i} ${y.toFixed(1)}`;
+      }
+      fullWavePath.setAttribute('d', d);
+    }
+    if(fullWaveRest){
+      fullWaveRest.setAttribute('x1', String(x));
+      fullWaveRest.setAttribute('x2', String(W));
+    }
+    if(fullWaveThumb){
+      fullWaveThumb.setAttribute('x1', String(x));
+      fullWaveThumb.setAttribute('x2', String(x));
+    }
+
+    if(fullCurrentTime) fullCurrentTime.textContent = fullWaveFmt(t);
+    if(fullDurationTime) fullDurationTime.textContent = fullWaveFmt(dur);
+    if(fullWave){
+      fullWave.setAttribute('aria-valuemax', String(Math.floor(dur)));
+      fullWave.setAttribute('aria-valuenow', String(Math.floor(t)));
+    }
+
+    requestAnimationFrame(fullWaveRender);
+  }
+
+  function fullWaveSeekAt(clientX){
+    const rect = fullWave.getBoundingClientRect();
+    if(rect.width <= 0 || !isFinite(state.audio?.duration) || state.audio.duration <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    state.audio.currentTime = ratio * state.audio.duration;
+  }
+
+  if(fullWave){
+    fullWave.addEventListener('pointerdown', (e) => {
+      if(!state.audio || !isFinite(state.audio.duration) || state.audio.duration <= 0) return;
+      fullDragging = true;
+      fullWave.setPointerCapture(e.pointerId);
+      fullWaveSeekAt(e.clientX);
+    });
+    fullWave.addEventListener('pointermove', (e) => { if(fullDragging) fullWaveSeekAt(e.clientX); });
+    fullWave.addEventListener('pointerup', () => { fullDragging = false; });
+    fullWave.addEventListener('pointercancel', () => { fullDragging = false; });
+    fullWave.addEventListener('keydown', (e) => {
+      if(!state.audio || !isFinite(state.audio.duration) || state.audio.duration <= 0) return;
+      const step = e.shiftKey ? 60 : 5;
+      if(e.key === 'ArrowLeft'){ e.preventDefault(); state.audio.currentTime = Math.max(0, state.audio.currentTime - step); }
+      else if(e.key === 'ArrowRight'){ e.preventDefault(); state.audio.currentTime = Math.min(state.audio.duration, state.audio.currentTime + step); }
+    });
+    requestAnimationFrame(fullWaveRender);
+  }
+
+  /* Keep the full player and the mini bar on the same playing flag. */
+  function syncFullPlaying(){
+    fullIsPlaying = state.isPlaying;
+  }
+  const playingSync = new MutationObserver(() => { try{ syncFullPlaying(); }catch(_){} });
+  playingSync.observe($('fullTitle'), {childList:true, characterData:true, subtree:true});
 
   /* ---- seek line ---- */
   const seek = $('miniSeek'), fullSeek = $('fullSeekSlider');
@@ -129,7 +203,6 @@ import { state } from '../core/state';
   const edgeFill = $('miniEdgeFill');
   let edgeDragActive = false;
   function applyMiniProgress(pct, animate=true){
-    if(wave) wave.style.setProperty('--wave-pct', pct + '%');
     if(miniProgressFill && miniProgressTrack){
       miniProgressFill.style.transition = animate ? 'transform .1s linear' : 'none';
       miniProgressFill.style.transform = `scaleX(${pct / 100})`;
