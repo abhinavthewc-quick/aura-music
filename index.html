@@ -900,12 +900,12 @@ try {
         <p id="audioVersionStatus" role="status" aria-live="polite" hidden></p>
       </div>
       <div class="full-seek-slider-wrap">
-        <div class="full-wave" id="fullWave" aria-hidden="true">
-          <svg class="full-wave-svg" viewBox="0 0 100 20" preserveAspectRatio="none">
-            <path class="full-wave-rest" d="M0 10 H100" vector-effect="non-scaling-stroke"></path>
-            <path class="full-wave-played" id="fullWavePlayed" vector-effect="non-scaling-stroke"></path>
+        <div class="full-wave" id="fullWave" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <svg id="fullWaveSvg" viewBox="0 0 100 28" preserveAspectRatio="none">
+            <line id="fullWaveRest" y1="14" y2="14" stroke="#4a4a52" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"></line>
+            <path id="fullWavePath" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>
+            <line id="fullWaveThumb" y1="4" y2="24" stroke="#ffffff" stroke-width="4" stroke-linecap="round" vector-effect="non-scaling-stroke"></line>
           </svg>
-          <span class="full-wave-head" id="fullWaveHead"></span>
         </div>
         <input type="range" id="fullSeekSlider" class="full-seek-slider" value="0" min="0" max="100" aria-label="Seek within track">
       </div>
