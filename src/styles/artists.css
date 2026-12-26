@@ -65,8 +65,6 @@
 .artist-song-action:hover, .artist-song-action.active { color: var(--artist-text); background: var(--hover); }
 .artist-songs-empty { max-width: 55ch; padding: 16px 5px; color: var(--artist-muted); font-size: 14px; }
 .artist-detail-open .ytm-chips-bar { margin-bottom: 16px; padding: 0; }
-.artist-detail-open .ytm-chip { min-height: 44px; padding: 0 16px; border-color: var(--artist-line); border-radius: 12px; color: var(--artist-text); font-size: 15px; }
-.artist-detail-open .ytm-chip.active { border-color: var(--artist-line); background: var(--artist-selected); color: var(--artist-text); }
 #tabLibrary.artist-detail-open > .lib-menu-group, #tabLibrary.artist-detail-open > h2, #tabLibrary.artist-detail-open > h3 { display: none; }
 @media (max-width: 899px) {
   .artist-detail-page { max-width: 600px; margin-inline: auto; }

@@ -13,6 +13,23 @@ export interface AlbumEntry {
   year: string;
   duration: number;
   songs: any[];
+  /* "Album" by default; the Library Films grid reuses this entry as a film. */
+  kind?: string;
+}
+
+function albumYear(album: AlbumEntry): number {
+  const match = String(album.year || '').match(/(?:19|20)\d{2}/);
+  return match ? Number(match[0]) : 0;
+}
+
+/* Newest release year first, albums with no year last. Ties keep the busiest
+   album first and then go alphabetical, so a refresh never reshuffles the
+   grid. Home's album rail and the Library album grid share this order. */
+export function sortAlbumEntries(list: AlbumEntry[]): AlbumEntry[] {
+  return [...list].sort((a, b) =>
+    albumYear(b) - albumYear(a) ||
+    b.songs.length - a.songs.length ||
+    a.name.localeCompare(b.name));
 }
 
 interface AlbumPageOptions {
@@ -29,21 +46,47 @@ const pauseIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v1
 const playingIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 const shuffleIcon = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h3c5 0 7 12 13 12h2M3 18h3c2 0 3.5-2 5-4M14 8c1.5-1.3 3-2 5-2h2M18 3l3 3-3 3M18 15l3 3-3 3"/></svg>';
 
-/* Albums are grouped by trimmed album metadata, busiest first. Home's rail and
-   the Library album grid both read this list, so a card means the same album
-   everywhere. Songs without album metadata are not albums and stay out. */
+/* The catalogue sometimes stores one release under two album names, such as
+   "DC" beside "DC (Original Motion Picture Soundtrack)". Those names describe
+   the same soundtrack, so they share one album group. An original score is a
+   different release and keeps its own group. Language tags stay in the base
+   name, so a Telugu soundtrack never merges with its Tamil version. */
+const ALBUM_EDITION_RE = /\s*[\(\[]\s*(?:original\s+motion\s+picture\s+soundtrack|original\s+soundtrack|motion\s+picture\s+soundtrack|soundtrack|ost|original\s+background\s+score|original\s+score|background\s+score|extended\s+version|deluxe\s+edition)\s*[\)\]]\s*/gi;
+
+function normalizeAlbumText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function albumGrouping(name: string): { key: string; rank: number } {
+  const isScore = /\bscore\b/i.test(name) && !/soundtrack/i.test(name);
+  const baseKey = normalizeAlbumText(name.replace(ALBUM_EDITION_RE, ' ')) || normalizeAlbumText(name);
+  /* Prefer the full soundtrack wording over the bare or "OST" name when one
+     release arrives under several spellings. */
+  const rank = /original\s+motion\s+picture\s+soundtrack/i.test(name) ? 3
+    : /original\s+soundtrack/i.test(name) ? 2
+      : /\bost\b/i.test(name) ? 1 : 0;
+  return { key: (isScore ? 'score:' : 'soundtrack:') + baseKey, rank };
+}
+
+/* Albums are grouped by edition-normalised album metadata, newest year first.
+   Home's rail and the Library album grid both read this list, so a card means
+   the same album everywhere. Songs without album metadata are not albums and
+   stay out. */
 export function getAlbumGroups(): AlbumEntry[] {
   const map = new Map<string, AlbumEntry>();
   const credits = new Map<string, Map<string, number>>();
+  const variants = new Map<string, Map<string, { count: number; rank: number }>>();
   for (const song of state.songs || []) {
-    const name = String(song.album || '').trim();
-    if (!name) continue;
-    const key = 'album:' + name;
+    const rawName = String(song.album || '').trim();
+    if (!rawName) continue;
+    const grouping = albumGrouping(rawName);
+    const key = 'album:' + grouping.key;
     let album = map.get(key);
     if (!album) {
-      album = { key, name, artist: '', cover: '', year: '', duration: 0, songs: [] };
+      album = { key, name: rawName, artist: '', cover: '', year: '', duration: 0, songs: [] };
       map.set(key, album);
       credits.set(key, new Map());
+      variants.set(key, new Map());
     }
     album.songs.push(song);
     album.duration += Number(song.duration) || 0;
@@ -53,14 +96,21 @@ export function getAlbumGroups(): AlbumEntry[] {
       const counts = credits.get(key);
       counts.set(artist, (counts.get(artist) || 0) + 1);
     }
+    const names = variants.get(key);
+    const seen = names.get(rawName);
+    if (seen) seen.count += 1;
+    else names.set(rawName, { count: 1, rank: grouping.rank });
   }
   for (const album of map.values()) {
+    const names = [...variants.get(album.key).entries()].sort((a, b) =>
+      b[1].rank - a[1].rank || b[1].count - a[1].count || a[0].localeCompare(b[0]));
+    album.name = names[0]?.[0] || album.name;
     const sample = album.songs.find(song => song.img && !song.img.includes('default') && !song.img.includes('data:image')) || album.songs[0];
     album.cover = sample?.img || '';
     const counts = credits.get(album.key);
     album.artist = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   }
-  return [...map.values()].sort((a, b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name));
+  return sortAlbumEntries([...map.values()]);
 }
 
 export function playAlbumCollection(album: AlbumEntry, shuffle = false, startId?: string): boolean {
@@ -94,7 +144,7 @@ function songRows(album: AlbumEntry): string {
 
 function metaLine(album: AlbumEntry): string {
   const count = album.songs.length;
-  const parts = ['Album'];
+  const parts = [album.kind || 'Album'];
   if (album.year) parts.push(album.year);
   parts.push(`${count} song${count === 1 ? '' : 's'}`);
   if (album.duration > 0) parts.push(`${Math.max(1, Math.round(album.duration / 60))} min`);
@@ -113,6 +163,7 @@ export function renderAlbumPage(root: HTMLElement, album: AlbumEntry, options: A
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg><span>${escapeHtml(backLabel)}</span>
     </button>
     <section class="album-hero" aria-labelledby="${prefix}Name">
+      <div class="album-hero-glow" aria-hidden="true"><img src="${escapeHtml(album.cover || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async"></div>
       <div class="album-hero-art"><img src="${escapeHtml(album.cover || DEFAULT_COVER)}" alt="${escapeHtml(album.name)} album cover" loading="eager" decoding="async" fetchpriority="high"></div>
       <div class="album-hero-main">
         <h1 class="album-hero-name" id="${prefix}Name" tabindex="-1">${escapeHtml(album.name)}</h1>

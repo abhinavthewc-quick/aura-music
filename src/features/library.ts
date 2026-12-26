@@ -5,13 +5,12 @@ import { refreshFavoriteChrome, renderArtistSpotlight, renderAuraPicks, renderQu
 import { filterSongs, refreshTrackMetadata, resetFullPlayerArtToImage, stopAuraYouTube, updatePlayState } from './player';
 import { preparePlaylistTrackEdit } from './playlists';
 import { stableTrackRef, trackAvailable, type TrackSnapshot } from '../core/track-identity';
-import { playTrackSequence } from './queue';
 import { refreshSearchIfOpen } from './search';
 import { goTab } from '../ui/nav';
 import { $, getPlayCount, persistLikedHistory, rebuildSongs, recordPlayCount, savedLikeMap, setHfTracks, state, trackKey } from '../core/state';
 import { playArtistCollection, refreshArtistPageFavorites, renderArtistPage } from './artist-page';
 import { recordCloudPlay } from '../core/user-sync';
-import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
+import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } from './album-page';
 /* ===== 3006-3012 ===== */
     /* Library Count */
     /* Home sections rebuild a lot of markup; coalesce the many callers
@@ -90,6 +89,7 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
         const image = song.img || s.img || DEFAULT_COVER;
         cards.push(`<div class="recent-card" role="button" tabindex="0" aria-label="Play ${escapeHtml(s.title||'track')}" data-play-song-id="${escapeHtml(song.id)}"><img src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async"><p>${escapeHtml(s.title)}</p></div>`);
       });
+      cards.push(`<button type="button" class="recent-card recent-card-more" data-open-search-category="recent" title="See all recently played" aria-label="See all recently played"><span class="recent-card-more-art" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span><p>See all</p><span class="recent-card-more-sub">${cards.length} recent</span></button>`);
       c.innerHTML=cards.join('');
       renderQuickAccess();
     }
@@ -423,21 +423,16 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
 /* ===== Library tab view switcher: Tracks / Artists / Albums / Films ===== */
     let libView = 'tracks';
     let currentAlbumKey: string | null = null;
-    const libGroupIndex = new Map<string, number[]>();
 
     export function setLibView(v){
       libView = v === 'artists' || v === 'albums' || v === 'films' ? v : 'tracks';
       currentArtistKey = null;   // any explicit view switch leaves artist pages
       currentAlbumKey = null;
+      currentFilmKey = null;
       document.querySelectorAll('#libViewSeg .lib-seg-btn').forEach(b => {
         b.classList.toggle('active', (b as HTMLElement).dataset.view === libView);
       });
       renderLibrary();
-    }
-
-    export function playLibGroup(key){
-      const idxs = libGroupIndex.get(key);
-      if(idxs && idxs.length) playTrackSequence(idxs.map(index=>state.songs[index]?.id).filter(Boolean), {source:'library',collectionId:key,label:key});
     }
 
     /* ---------- Artists: library-wide grouping, circle tiles, detail page ----------
@@ -566,9 +561,9 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
        agree on names, artwork and track counts. */
     let albumGroupsCache: AlbumEntry[] = [];
 
-    function albumTileHTML(a: AlbumEntry, i: number){
+    function albumTileHTML(a: AlbumEntry, i: number, attr = 'data-lib-album'){
       const count = a.songs.length;
-      return `<button type="button" class="album-tile" data-lib-album="${i}" title="${escapeHtml(a.name)}">
+      return `<button type="button" class="album-tile" ${attr}="${i}" title="${escapeHtml(a.name)}">
         <span class="album-tile-art"><img src="${escapeHtml(a.cover || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async"></span>
         <span class="album-tile-name">${escapeHtml(a.name)}</span>
         <span class="album-tile-sub">${escapeHtml(a.artist || 'Various artists')} · ${count} track${count !== 1 ? 's' : ''}</span>
@@ -627,30 +622,75 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       return m ? m[1].trim() : '';
     }
 
-    function groupsFor(view){
-      const groups = new Map<string, {name: string, songs: any[]}>();
-      const push = (key, name, s) => {
-        let g = groups.get(key);
-        if(!g){ g = {name, songs: []}; groups.set(key, g); }
-        g.songs.push(s);
-      };
-      if(view === 'artists'){
-        for(const group of getArtistGroups()){
-          groups.set(group.key, {name: group.name, songs: group.songs});
+    /* Library › Films: the same sleeve grid as Albums, built from the
+       (From "Film") credit in the album name. Songs with no film credit are
+       singles and extras, so they never become a film card. */
+    let filmGroupsCache: AlbumEntry[] = [];
+    let currentFilmKey: string | null = null;
+
+    function getFilmGroups(): AlbumEntry[]{
+      const map = new Map<string, AlbumEntry>();
+      for(const song of state.songs || []){
+        const name = filmOf(song);
+        if(!name) continue;
+        const key = 'film:' + name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        let film = map.get(key);
+        if(!film){
+          film = { key, name, artist: '', cover: '', year: '', duration: 0, songs: [], kind: 'Film' };
+          map.set(key, film);
         }
-      }else if(view === 'albums'){
-        state.songs.forEach(s => {
-          const al = (s.album||'').trim();
-          push(al ? 'album:'+al : 'album:', al || 'Singles & extras', s);
-        });
-      }else{
-        state.songs.forEach(s => {
-          const f = filmOf(s);
-          if(f) push('film:'+f, f, s);
-        });
+        film.songs.push(song);
+        film.duration += Number(song.duration) || 0;
+        if(!film.year && song.year) film.year = String(song.year);
+        if(!film.artist && song.artist) film.artist = String(song.artist);
+        if(!film.cover && song.img) film.cover = song.img;
       }
-      /* busiest group first; ties alphabetical */
-      return [...groups.entries()].sort((a,b) => b[1].songs.length - a[1].songs.length || a[1].name.localeCompare(b[1].name));
+      return sortAlbumEntries([...map.values()]);
+    }
+
+    function renderLibraryFilms(){
+      const c = $('librarySongList');
+      const heading = $('allTracksSection');
+      filmGroupsCache = getFilmGroups();
+      if(heading){ heading.style.display = ''; heading.textContent = 'Films'; }
+      if(!filmGroupsCache.length){
+        c.innerHTML = state.catalogLoading
+          ? skeletonRows(6)
+          : stateHTML('noresults','No film songs yet','Soundtrack tracks group here once the album credit names a film.');
+        return;
+      }
+      if(currentFilmKey != null){
+        const film = filmGroupsCache.find(f => f.key === currentFilmKey);
+        if(film){
+          if(heading) heading.style.display = 'none';
+          c.innerHTML = '<section class="artist-detail-page album-detail-page"></section>';
+          renderAlbumPage(c.firstElementChild as HTMLElement, film, {
+            prefix: 'libraryFilm', backLabel: 'Back to Films',
+            onBack: () => { setLibView('films'); document.querySelector<HTMLElement>('#libViewSeg [data-view="films"]')?.focus({ preventScroll: true }); },
+          });
+          return;
+        }
+        currentFilmKey = null;
+      }
+      c.innerHTML = `<div class="album-grid">${filmGroupsCache.map((f, i) => albumTileHTML(f, i, 'data-lib-film')).join('')}</div>`;
+    }
+
+    export function openLibFilm(i: number){
+      const films = filmGroupsCache.length ? filmGroupsCache : getFilmGroups();
+      filmGroupsCache = films;
+      const film = films[i];
+      if(!film) return;
+      currentFilmKey = film.key;
+      currentAlbumKey = null;
+      currentArtistKey = null;
+      libView = 'films';
+      document.querySelectorAll('#libViewSeg .lib-seg-btn').forEach(b => {
+        b.classList.toggle('active', (b as HTMLElement).dataset.view === 'films');
+      });
+      goTab('tabLibrary');
+      renderLibrary();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      $('libraryFilmName')?.focus({ preventScroll: true });
     }
 
     /* ---- Incremental library painting -----------------------------------
@@ -660,11 +700,8 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
        does not defer an image inside a subtree the browser has not laid out.
        Rows are addressed by data-play-song-id / data-like-song-id, never by
        position, so the list can be painted in chunks as it scrolls without
-       changing what any row means. Group views chunk their group blocks the
-       same way and cap each block's rows behind a Show all button. */
+       changing what any row means. */
     const LIB_CHUNK = 60;
-    const LIB_GROUP_CHUNK = 20;
-    const LIB_GROUP_ROWS = 40;
 
     interface LibPaint {
       build: (from: number, to: number) => string;
@@ -674,7 +711,6 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
     }
     let libPaint: LibPaint | null = null;
     let libObserver: IntersectionObserver | null = null;
-    const libGroupSongs = new Map<string, any[]>();
 
     function observeLibMore(): void {
       const more = $('libMore');
@@ -719,8 +755,8 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
     }
 
     /* One delegated listener survives every re-render and every appended
-       chunk, so group playback and the Show all buttons keep working on rows
-       that did not exist when the list was painted. */
+       chunk, so album and film tiles keep working on rows that did not exist
+       when the list was painted. */
     let libDelegated = false;
     function ensureLibDelegation(c: HTMLElement): void {
       if (libDelegated) return;
@@ -730,62 +766,8 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
         if (target?.closest?.('[data-lib-more]')) { appendLibChunk(); return; }
         const albumTile = target?.closest?.('[data-lib-album]') as HTMLElement | null;
         if (albumTile?.dataset.libAlbum) { event.stopPropagation(); openLibAlbum(Number(albumTile.dataset.libAlbum)); return; }
-        const gplay = target?.closest?.('[data-gplay]') as HTMLElement | null;
-        if (gplay?.dataset.gplay) { event.stopPropagation(); playLibGroup(gplay.dataset.gplay); return; }
-        const expand = target?.closest?.('[data-gexpand]') as HTMLElement | null;
-        if (expand?.dataset.gexpand) expandLibGroup(expand, expand.dataset.gexpand);
-      });
-    }
-
-    function expandLibGroup(button: HTMLElement, key: string): void {
-      const songs = libGroupSongs.get(key) || [];
-      const list = button.closest('.lib-group')?.querySelector('.lib-group-list');
-      if (!list) return;
-      const shown = list.querySelectorAll('.song-item').length;
-      button.remove();
-      if (songs.length <= shown) return;
-      const indexById = songIndexById();
-      const rest = songs.slice(shown).map(s => songItemHTML(s, indexById.get(String(s.id)))).join('');
-      list.insertAdjacentHTML('beforeend', rest);
-    }
-
-    function renderGroups(view){
-      const c = $('librarySongList');
-      const groups = groupsFor(view);
-      libGroupIndex.clear();
-      libGroupSongs.clear();
-      if(!groups.length){
-        c.innerHTML = view === 'films'
-          ? stateHTML('noresults','No film songs yet','Soundtrack tracks group here once album metadata (manifest.json) reaches the site.')
-          : stateHTML('empty','No album metadata yet','Album data arrives with manifest.json after the next managed workflow run.');
-        return;
-      }
-      ensureLibDelegation(c);
-      let gi = 0;
-      const indexById = songIndexById();
-      const blocks = groups.map(([ , g]) => {
-        const gkey = 'g' + (gi++);
-        const groupName = escapeHtml(g.name);
-        libGroupIndex.set(gkey, g.songs.map(s => indexById.get(String(s.id)) ?? -1).filter(i => i >= 0));
-        libGroupSongs.set(gkey, g.songs);
-        const n = g.songs.length;
-        const head = g.songs.slice(0, LIB_GROUP_ROWS);
-        const more = n > LIB_GROUP_ROWS
-          ? `<button type="button" class="lib-more-btn" data-gexpand="${gkey}" aria-label="Show all ${n} tracks in ${groupName}">Show all ${n} tracks</button>`
-          : '';
-        return `<div class="lib-group">
-          <div class="lib-group-head">
-            <img class="lib-group-art" src="${escapeHtml(g.songs[0]?.img || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async">
-            <div class="lib-group-meta"><div class="lib-group-name">${groupName}</div><div class="lib-group-sub">${n} track${n!==1?'s':''}</div></div>
-            <button type="button" class="lib-group-play" data-gplay="${gkey}" title="Play ${groupName}" aria-label="Play ${groupName}"><i class="fa-solid fa-play" aria-hidden="true"></i></button>
-          </div>
-          <div class="song-list lib-group-list">${head.map(s => songItemHTML(s, indexById.get(String(s.id)))).join('')}${more}</div>
-        </div>`;
-      });
-      paintLibBlocks(c, {
-        build: (from, to) => blocks.slice(from, to).join(''),
-        total: blocks.length,
-        chunk: LIB_GROUP_CHUNK,
+        const filmTile = target?.closest?.('[data-lib-film]') as HTMLElement | null;
+        if (filmTile?.dataset.libFilm) { event.stopPropagation(); openLibFilm(Number(filmTile.dataset.libFilm)); return; }
       });
     }
 
@@ -834,10 +816,11 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       }else if(libView==='albums'){
         renderLibraryAlbums();
       }else{
-        renderGroups(libView);
+        renderLibraryFilms();
       }
       const detailOpen = (libView === 'artists' && currentArtistKey != null && !!c.querySelector('.artist-detail-page')) ||
-        (libView === 'albums' && currentAlbumKey != null && !!c.querySelector('.album-detail-page'));
+        (libView === 'albums' && currentAlbumKey != null && !!c.querySelector('.album-detail-page')) ||
+        (libView === 'films' && currentFilmKey != null && !!c.querySelector('.album-detail-page'));
       $('tabLibrary')?.classList.toggle('artist-detail-open', detailOpen);
       updateLibNowPlaying();
       if($('statsPanel').style.display!=='none') renderStatsPanel();
@@ -860,7 +843,7 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
 
     export function renderStatsPanel(){
       const favCount = state.songs.filter(s=>s.favorite).length;
-      const albumCount = new Set(state.songs.map(s=>String(s.album||'').trim()).filter(Boolean)).size;
+      const albumCount = getAlbumGroups().length;
       const artistCount = getArtistGroups().length;
       $('statsPanel').innerHTML = `
         <div class="stats-cell"><div class="stat-num">${state.songs.length}</div><div class="stat-label">Total Tracks</div></div>

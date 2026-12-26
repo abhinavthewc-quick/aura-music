@@ -27,7 +27,6 @@ html[data-aura-guest] .app-container { display: none; }
 .search-bar input { flex: 1; min-width: 0; width: 100%; padding: 12px 0; border: 0; outline: none; background: transparent; color: var(--text); font-size: 15px; }
 .search-bar input::placeholder { color: var(--text-dim); }
 .srch-clear { display: none; place-items: center; width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); }
-.srch-mic { flex: 0 0 52px; width: 52px; height: 52px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-sub); font-size: 18px; }
 
 .ytm-new-playlist-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 8px); min-height: var(--tap); margin: 16px 4px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-xs); background: var(--surface-1); color: var(--text); font-size: 13px; font-weight: 500; }
 .ytm-playlist-sep { height: 1px; margin: 4px 8px 12px; background: var(--line); }
