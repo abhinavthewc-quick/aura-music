@@ -100,15 +100,17 @@ import { state } from '../core/state';
        exactly three wave cycles, a whole number, so the loop has no seam and
        the played part drifts like water while the rest stays a flat rail.
        The clip rect is in user units (0-100), so the extra path stays hidden. */
-    const cycles = 12, cycle = 100 / cycles, step = cycle / 2, pad = cycle * 3;
+    const cycles = 20, cycle = 100 / cycles, step = cycle / 2, pad = cycle * 3;
     let d = `M${-pad.toFixed(2)} 10`;
     let i = 0;
     for(let x = -pad; x < 100 + pad - 0.01; x += step){
       const mid = x + step / 2, end = x + step;
-      d += ` Q ${mid.toFixed(2)} ${i % 2 ? 18 : 2} ${end.toFixed(2)} 10`;
+      d += ` Q ${mid.toFixed(2)} ${i % 2 ? 16 : 4} ${end.toFixed(2)} 10`;
       i++;
     }
     wavePlayed.setAttribute('d', d);
+    wavePlayed.setAttribute('vector-effect', 'non-scaling-stroke');
+    wavePlayed.style.clipPath = `inset(0 calc(100% - ${pad.toFixed(3)}px) 0 0)`;
     if(wave) wave.style.setProperty('--wave-shift', `-${pad.toFixed(2)}px`);
   })();
 
