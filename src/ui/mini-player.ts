@@ -183,10 +183,19 @@ import { state } from '../core/state';
 
   /* Keep the full player and the mini bar on the same playing flag. */
   function syncFullPlaying(){
-    fullIsPlaying = state.isPlaying;
+    const audio = state.audio;
+    fullIsPlaying = !!(audio && isFinite(audio.duration) && audio.duration > 0 && !audio.paused && !audio.ended);
   }
   const playingSync = new MutationObserver(() => { try{ syncFullPlaying(); }catch(_){} });
   playingSync.observe($('fullTitle'), {childList:true, characterData:true, subtree:true});
+  const audioPlayingSync = state.audio?.addEventListener.bind(state.audio);
+  if(audioPlayingSync && state.audio){
+    state.audio.addEventListener('play', syncFullPlaying, false);
+    state.audio.addEventListener('pause', syncFullPlaying, false);
+    state.audio.addEventListener('ended', syncFullPlaying, false);
+    state.audio.addEventListener('durationchange', syncFullPlaying, false);
+  }
+  syncFullPlaying();
 
   /* ---- seek line ---- */
   const seek = $('miniSeek'), fullSeek = $('fullSeekSlider');
