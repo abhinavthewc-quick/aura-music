@@ -1,4 +1,4 @@
-import { stateHTML, toast } from '../core/dom';
+import { stateHTML } from '../core/dom';
 import { songItemHTML } from './library';
 import { goTab } from '../ui/nav';
 import { $, state } from '../core/state';
@@ -295,27 +295,4 @@ document.addEventListener('keydown', (event) => {
   openSearch();
 });
 
-const SpeechRecognitionCtor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-const voiceButton = $('voiceSearchBtn') as HTMLButtonElement | null;
-if (voiceButton && SpeechRecognitionCtor) {
-  const recognizer = new SpeechRecognitionCtor();
-  recognizer.continuous = false;
-  recognizer.interimResults = false;
-  recognizer.onstart = () => {
-    voiceButton.classList.add('mode-active');
-    toast('Listening…', 'microphone');
-  };
-  recognizer.onresult = (event: any) => {
-    if (!searchInput) return;
-    searchInput.value = event.results[0][0].transcript;
-    searchCategory = 'all';
-    openSearch(false);
-  };
-  recognizer.onerror = () => toast('Voice search failed. Try typing instead.', 'triangle-exclamation');
-  recognizer.onend = () => voiceButton.classList.remove('mode-active');
-  voiceButton.onclick = () => {
-    try { recognizer.start(); } catch { /* already listening */ }
-  };
-} else if (voiceButton) {
-  voiceButton.onclick = () => toast('Voice search is not supported in this browser.', 'triangle-exclamation');
-}
+

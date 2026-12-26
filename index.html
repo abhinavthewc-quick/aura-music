@@ -430,6 +430,14 @@ try {
 
     <div class="tab-content active" id="tabHome">
       <div class="home-ambient" aria-hidden="true"></div>
+      <nav class="ytm-chips-bar home-topnav" id="ytmMoodChips" aria-label="Home sections">
+        <button type="button" class="home-topnav-add" onclick="openPlaylistModal()" title="New playlist" aria-label="New playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+        <button type="button" class="ytm-chip" data-destination="albums" id="homeAlbumsChip">Albums</button>
+        <button type="button" class="ytm-chip" data-mood="artists" id="homeArtistsChip">Artists</button>
+        <button type="button" class="ytm-chip" data-mood="favorites">Favorites</button>
+        <button type="button" class="ytm-chip" data-mood="recent">Recent</button>
+      </nav>
+
       <section class="home-search" id="homeSearch" aria-label="Search your library">
         <div class="srch-bar-row">
           <div class="search-bar srch-bar" id="searchBarWrap" role="search">
@@ -437,7 +445,6 @@ try {
             <input type="text" id="searchTabInput" placeholder="Search songs, artists, albums…" autocomplete="off" enterkeyhint="search" aria-label="Search songs, artists and albums">
             <button class="srch-clear" id="searchClearBtn" type="button" aria-label="Clear search"><i class="fa-solid fa-xmark"></i></button>
           </div>
-          <button type="button" class="glass-btn ctrl-glass-btn srch-mic" id="voiceSearchBtn" title="Search by voice" aria-label="Search by voice"><i class="fa-solid fa-microphone"></i></button>
         </div>
         <div id="homeSearchResults" hidden>
           <div class="browse-grid" id="browseGrid">
@@ -452,12 +459,6 @@ try {
         </div>
       </section>
 
-      <div class="ytm-chips-bar" id="ytmMoodChips">
-        <button type="button" class="ytm-chip active" data-mood="all">All</button>
-        <button type="button" class="ytm-chip" data-mood="artists" id="homeArtistsChip">Artists</button>
-        <button type="button" class="ytm-chip" data-mood="favorites">Favorites</button>
-        <button type="button" class="ytm-chip" data-mood="recent">Recently played</button>
-      </div>
 
       <!-- View 1: Main Home Content -->
       <div id="homeMainView">
@@ -467,7 +468,11 @@ try {
 <div class="aura-picks">
           <div class="aura-picks-head">
             <h3>Picked for you</h3>
-            <button type="button" class="aura-picks-refresh" onclick="renderAuraPicks(true)"><i class="fa-solid fa-shuffle"></i> New mix</button>
+            <div class="ytm-head-actions">
+              <button type="button" class="aura-picks-refresh" onclick="renderAuraPicks(true)"><i class="fa-solid fa-shuffle"></i> New mix</button>
+              <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="auraPicksScroll" title="Previous picks" aria-label="Previous picks"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+              <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="auraPicksScroll" title="Next picks" aria-label="Next picks"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+            </div>
           </div>
           <div class="aura-picks-scroll" id="auraPicksScroll">
           <div class="aura-pick" aria-hidden="true">
@@ -552,55 +557,6 @@ try {
               <div class="skeleton-block skeleton-line short"></div>
             </div>
           </div>
-          <div class="ytm-track-card" aria-hidden="true">
-            <div class="ytm-track-art skeleton-block"></div>
-            <div class="ytm-track-info">
-              <div class="skeleton-block skeleton-line"></div>
-              <div class="skeleton-block skeleton-line short"></div>
-            </div>
-          </div>
-          <div class="ytm-track-card" aria-hidden="true">
-            <div class="ytm-track-art skeleton-block"></div>
-            <div class="ytm-track-info">
-              <div class="skeleton-block skeleton-line"></div>
-              <div class="skeleton-block skeleton-line short"></div>
-            </div>
-          </div>
-          <div class="ytm-track-card" aria-hidden="true">
-            <div class="ytm-track-art skeleton-block"></div>
-            <div class="ytm-track-info">
-              <div class="skeleton-block skeleton-line"></div>
-              <div class="skeleton-block skeleton-line short"></div>
-            </div>
-          </div>
-          <div class="ytm-track-card" aria-hidden="true">
-            <div class="ytm-track-art skeleton-block"></div>
-            <div class="ytm-track-info">
-              <div class="skeleton-block skeleton-line"></div>
-              <div class="skeleton-block skeleton-line short"></div>
-            </div>
-          </div>
-          <div class="ytm-track-card" aria-hidden="true">
-            <div class="ytm-track-art skeleton-block"></div>
-            <div class="ytm-track-info">
-              <div class="skeleton-block skeleton-line"></div>
-              <div class="skeleton-block skeleton-line short"></div>
-            </div>
-          </div>
-          <div class="ytm-track-card" aria-hidden="true">
-            <div class="ytm-track-art skeleton-block"></div>
-            <div class="ytm-track-info">
-              <div class="skeleton-block skeleton-line"></div>
-              <div class="skeleton-block skeleton-line short"></div>
-            </div>
-          </div>
-          <div class="ytm-track-card" aria-hidden="true">
-            <div class="ytm-track-art skeleton-block"></div>
-            <div class="ytm-track-info">
-              <div class="skeleton-block skeleton-line"></div>
-              <div class="skeleton-block skeleton-line short"></div>
-            </div>
-          </div>
         </div>
 
 <!-- Featured Artists Shelf (Always visible on home) -->
@@ -608,7 +564,10 @@ try {
           <div>
             <h2 class="ytm-section-title">Artists</h2>
           </div>
-          <button type="button" class="ytm-section-link" onclick="openHomeArtistsTab()" style="background:none;border:none;color:var(--text-sub);font-size:13px;font-weight:600;cursor:pointer">See all</button>
+          <div class="ytm-head-actions">
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="homeFeaturedArtistsShelf" title="Previous artists" aria-label="Previous artists"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="homeFeaturedArtistsShelf" title="Next artists" aria-label="Next artists"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
         </div>
         <div class="ytm-artists-shelf" id="homeFeaturedArtistsShelf">
           <div class="ytm-artist-card" aria-hidden="true">
@@ -706,18 +665,26 @@ try {
         </div>
 
 <div id="recentSection" style="display:none;margin-bottom:20px">
-          <p style="font-size:15px;font-weight:600;margin-bottom:12px;color:var(--text)">Recently played</p>
+          <div class="ytm-section-head">
+            <h2 class="ytm-section-title">Recently played</h2>
+            <div class="ytm-head-actions">
+              <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="recentScroll" title="Previous recently played" aria-label="Previous recently played"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+              <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="recentScroll" title="More recently played" aria-label="More recently played"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+            </div>
+          </div>
           <div class="recent-scroll" id="recentScroll"></div>
         </div>
 
         <div id="artistSpotlightContainer"></div>
 
-        <p style="font-size:15px;font-weight:600;margin-bottom:12px;color:var(--text)">From your library</p>
-        <div class="song-list" id="songList"></div>
-        <div class="more-songs-note">
-          <i class="fa-solid fa-magnifying-glass"></i>
-          <span>Search the whole library from the bar at the top of Home.</span>
+        <div class="ytm-section-head" style="margin-top:8px">
+          <h2 class="ytm-section-title">From your library</h2>
         </div>
+        <div class="song-list" id="songList"></div>
+        <button type="button" class="see-all-row" data-open-library-tracks title="See all songs in your library" aria-label="See all songs in your library">
+          <span class="see-all-row-art" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          <span class="see-all-row-text"><b>See all</b><span>Open the full library</span></span>
+        </button>
       </div>
 
       <!-- View 2: Full Artists Directory -->

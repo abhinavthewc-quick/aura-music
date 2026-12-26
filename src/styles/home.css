@@ -22,11 +22,19 @@ body.light-theme .home-ambient { display: none; }
 .home-greeting { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 24px; color: var(--text); font-size: clamp(24px, 2.6vw, 32px); font-weight: 600; letter-spacing: -.035em; line-height: 1.25; }
 .home-greeting em { font: inherit; }
 .home-greeting em::after { content: ","; }
-.ytm-chips-bar { display: flex; gap: 8px; overflow-x: auto; margin: 0 0 24px; padding: 2px 0 6px; scrollbar-width: none; }
+/* Home top navigation: text tabs in the style of a media app's top bar. The
+   chosen tab is a pill lit by the same room light that falls over the top of
+   Home (--ambient-hi / --ambient-rgb), so its highlight follows the cover of
+   the track that is playing and softens for the light theme. */
+.ytm-chips-bar { display: flex; align-items: center; gap: 4px; overflow-x: auto; margin: 0 0 16px; padding: 2px 0 6px; scrollbar-width: none; }
 .ytm-chips-bar::-webkit-scrollbar { display: none; }
-.ytm-chip { flex: 0 0 auto; min-height: var(--tap); padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color var(--dur-fast), color var(--dur-fast); }
-.ytm-chip:hover { background: var(--hover); color: var(--text); }
-.ytm-chip.active { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
+.home-topnav-add { display: grid; place-items: center; flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); margin-right: 2px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); font-size: 21px; transition: background-color var(--dur-fast); }
+.home-topnav-add:hover { background: var(--hover); }
+.ytm-chip { flex: 0 0 auto; min-height: var(--tap); padding: 6px 16px; border: 1px solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--text); font-size: 16px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast); }
+.ytm-chip:hover { background: var(--hover); }
+.ytm-chip.active { border-color: rgba(var(--ambient-hi), .42); background: linear-gradient(180deg, rgba(var(--ambient-hi), .6) 0%, rgba(var(--ambient-rgb), .3) 48%, rgba(var(--ambient-rgb), .14) 100%); color: var(--text); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 10px 24px -14px rgba(var(--ambient-rgb), .9); }
+body.light-theme .ytm-chip.active { border-color: rgba(var(--ambient-rgb), .3); background: linear-gradient(180deg, rgba(var(--ambient-rgb), .24) 0%, rgba(var(--ambient-rgb), .1) 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65); }
+@media (max-width: 600px) { .ytm-chip { padding: 6px 12px; font-size: 15px; } }
 .ytm-section-head, .aura-picks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .ytm-section-title, .aura-picks-head h3 { color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
 .ytm-section-link { min-height: var(--tap); padding: 4px 0; border: 0; background: transparent; color: var(--text-sub); font-size: 13px; }
@@ -132,6 +140,33 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
    swiping or scrolling through the albums. */
 .album-card-more-art { display: grid; place-items: center; width: 142px; height: 142px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-sub); font-size: 22px; transition: color var(--dur-fast), border-color var(--dur-fast); }
 .album-card-more:hover .album-card-more-art, .album-card-more:focus-visible .album-card-more-art { border-color: var(--accent); color: var(--accent); }
+/* "See all" cards close every Home rail. Same dashed tile as the album rail's
+   end card, sized to match the cards of the rail it sits in. */
+.aura-pick-more { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-style: dashed; border-color: var(--line-strong); background: var(--surface-1); color: var(--text-sub); font: inherit; text-align: center; }
+.aura-pick-more::after { display: none; }
+.aura-pick-more-art { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 2px; border-radius: 50%; background: var(--surface-2); font-size: 17px; transition: color var(--dur-fast); }
+.aura-pick-more b { color: var(--text); font-size: 14px; font-weight: 600; }
+.aura-pick-more .aura-pick-more-sub { color: var(--text-sub); font-size: 12px; }
+.aura-pick-more:hover, .aura-pick-more:focus-visible { border-color: var(--accent); }
+.aura-pick-more:hover .aura-pick-more-art, .aura-pick-more:focus-visible .aura-pick-more-art { color: var(--accent); }
+.ytm-track-card-more { width: 100%; border: 1px dashed var(--line-strong); background: transparent; text-align: left; font: inherit; }
+.ytm-track-card-more:hover, .ytm-track-card-more:focus-visible { border-color: var(--accent); }
+.ytm-track-more-art { display: grid; place-items: center; color: var(--text-sub); font-size: 16px; transition: color var(--dur-fast); }
+.ytm-track-card-more:hover .ytm-track-more-art, .ytm-track-card-more:focus-visible .ytm-track-more-art { color: var(--accent); }
+.ytm-artist-more-art { display: grid; place-items: center; border-style: dashed; border-color: var(--line-strong); background: var(--surface-1); color: var(--text-sub); font-size: 22px; transition: color var(--dur-fast), border-color var(--dur-fast); }
+.ytm-artist-card-more:hover .ytm-artist-more-art, .ytm-artist-card-more:focus-visible .ytm-artist-more-art { border-color: var(--accent); color: var(--accent); }
+.recent-card-more-art, .spotlight-card-more-art { display: grid; place-items: center; width: 142px; height: 142px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-sub); font-size: 22px; transition: color var(--dur-fast), border-color var(--dur-fast); }
+.recent-card-more:hover .recent-card-more-art, .recent-card-more:focus-visible .recent-card-more-art,
+.spotlight-card-more:hover .spotlight-card-more-art, .spotlight-card-more:focus-visible .spotlight-card-more-art { border-color: var(--accent); color: var(--accent); }
+.recent-card-more-sub { display: block; margin-top: -2px; color: var(--text-sub); font-size: 12px; }
+.spotlight-head-text { flex: 1; min-width: 0; }
+.spotlight-actions { flex: 0 0 auto; }
+.see-all-row { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 60px; margin-top: 12px; padding: 10px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text); text-align: left; transition: border-color var(--dur-fast); }
+.see-all-row:hover, .see-all-row:focus-visible { border-color: var(--accent); }
+.see-all-row-art { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); color: var(--text-sub); font-size: 14px; }
+.see-all-row-text { display: flex; flex-direction: column; gap: 2px; }
+.see-all-row-text b { font-size: 14px; font-weight: 600; }
+.see-all-row-text span { color: var(--text-sub); font-size: 12px; }
 .ytm-artist-card.grid-card { width: 100%; }
 .ytm-artist-card.grid-card .ytm-artist-art-wrap { width: 110px; height: 110px; max-width: 100%; }
 @media (max-width: 1100px) { .ytm-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -151,12 +186,13 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
   /* On phones the album sleeves match the Picked for you cards. */
   .album-card { flex-basis: 158px; width: 158px; }
   .album-card-art, .album-card-more-art { width: 158px; height: 158px; }
+  .recent-card-more-art, .spotlight-card-more-art { width: 140px; height: 140px; }
   .ytm-track-art { flex-basis: 56px; width: 56px; height: 56px; }
   .ytm-artist-card { flex-basis: 126px; }
   .ytm-artist-art-wrap { width: 116px; height: 116px; }
   .ytm-artists-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 }
-@media (max-width: 420px) { .ytm-section-head { flex-wrap: wrap; gap: 8px; } .ytm-head-actions { margin-left: auto; } }
+@media (max-width: 420px) { .ytm-section-head, .aura-picks-head { flex-wrap: wrap; gap: 8px; } .ytm-head-actions { margin-left: auto; } }
 @media (pointer: coarse) { .ytm-artist-play-overlay, .ytm-play-hover, .album-card-play { opacity: 1; } }
 
 /* Cold-boot rails: the catalogue response replaces these, so keep them the same

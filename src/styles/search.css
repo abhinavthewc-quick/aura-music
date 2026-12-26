@@ -3,7 +3,7 @@
 .home-search { margin-bottom: 18px; }
 /* The field reads as the page's own control, not a toolbar, so it stops
    growing with the desktop column. */
-@media (min-width: 900px) { .home-search .srch-bar-row { max-width: min(760px, calc(100% - 60px)); } }
+@media (min-width: 900px) { .home-search .srch-bar-row { max-width: min(760px, 100%); } }
 .srch-bar-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 14px; }
 /* Glass controls: the room light above Home shows through them instead of
    being blocked by a solid panel. */
@@ -18,18 +18,14 @@
    reachable even when the field is already empty. */
 #tabHome.search-open .search-bar .srch-clear { display: grid; }
 .srch-clear:hover { background: var(--hover); color: var(--text); }
-.srch-mic { flex: 0 0 52px; width: 52px; height: 52px; border: 1px solid rgba(255,255,255,.05); border-radius: var(--radius-md); background: rgba(255,255,255,.07); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--text-sub); font-size: 18px; }
-.srch-mic:hover, .srch-mic.glass-btn:hover:not(:disabled) { color: var(--text); background: rgba(255,255,255,.12); }
-.srch-mic.mode-active, .srch-mic.mode-active.glass-btn:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
 .browse-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
 .browse-tile { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 8px 14px; border: 1px solid rgba(255,255,255,.05); border-radius: var(--radius-xs); background: rgba(255,255,255,.08); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--text); font-size: 13px; font-weight: 500; }
 .browse-tile i { font-size: 13px; }
 .browse-tile:hover { background: rgba(255,255,255,.15); color: var(--text); }
 .browse-tile.active { background: rgba(255,255,255,.16); color: var(--text); }
 /* Daylight is already bright, so the glass leans darker there. */
-body.light-theme .search-bar, body.light-theme .srch-mic { border-color: rgba(0,0,0,.05); background: rgba(0,0,0,.05); }
+body.light-theme .search-bar { border-color: rgba(0,0,0,.05); background: rgba(0,0,0,.05); }
 body.light-theme .search-bar:focus-within { background: rgba(0,0,0,.09); }
-body.light-theme .srch-mic:hover, body.light-theme .srch-mic.glass-btn:hover:not(:disabled) { background: rgba(0,0,0,.10); }
 body.light-theme .browse-tile { border-color: rgba(0,0,0,.05); background: rgba(0,0,0,.045); }
 body.light-theme .browse-tile:hover { background: rgba(0,0,0,.10); }
 body.light-theme .browse-tile.active { background: rgba(0,0,0,.12); }

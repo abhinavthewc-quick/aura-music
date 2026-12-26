@@ -140,6 +140,12 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
+    export function openLibraryTracks(){
+      goTab('tabLibrary');
+      setLibView('tracks');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
     let openAlbumName = '';
     let albumsReturnScroll = 0;
     function mountHomeAlbumDetail(album: AlbumEntry){
@@ -188,6 +194,10 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
     let artistsShelfKey = '';
     let spotlightKey = '';
 
+    /* Quick picks shows one short page at a time, so the feed below stays
+       close enough to reach without a long scroll. */
+    const QUICK_PICKS_PAGE_SIZE = 5;
+
     /* A heart tap changes one boolean. Rebuilding the picks, the artist shelf
        and 493 library rows for it is what made favouriting feel sticky, so the
        visible hearts are patched in place (library.ts) and only the tiles whose
@@ -204,12 +214,12 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
 
     /* The ids on screen in Quick picks right now. Home's "From your library"
        preview uses this to show a different set of tracks instead of repeating
-       the same twelve on the same page. */
+       the same tracks on the same page. */
     export function quickPicksIds(): Set<string> {
       let pool = state.songs.filter((song) => !song.missing);
       if (currentMood === 'favorites') pool = pool.filter((song) => song.favorite);
       if (currentMood === 'recent') pool = state.recentlyPlayed.map((recent) => pool.find((song) => String(song.id) === String(recent.id))).filter(Boolean);
-      const pageSize = 12;
+      const pageSize = QUICK_PICKS_PAGE_SIZE;
       const totalPages = Math.max(1, Math.ceil(pool.length / pageSize));
       const page = currentQuickPage >= totalPages ? 0 : currentQuickPage;
       return new Set(pool.slice(page * pageSize, page * pageSize + pageSize).map((song) => String(song.id)));
@@ -228,7 +238,7 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
           /* index.html ships the same skeleton markup so the rail is already
              on screen when the splash dissolves; only fill an empty rail. */
           if(container.querySelector('.skeleton-block')) return;
-          container.innerHTML = Array.from({length: 12}, () => `
+          container.innerHTML = Array.from({length: QUICK_PICKS_PAGE_SIZE}, () => `
             <div class="ytm-track-card" aria-hidden="true">
               <div class="ytm-track-art skeleton-block"></div>
               <div class="ytm-track-info">
@@ -253,14 +263,14 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
         container.innerHTML = '<p class="home-empty">No tracks in this collection yet. Choose All or add a favorite from your library.</p>'; return;
       }
 
-      const pageSize = 12; // 3 columns x 4 rows
+      const pageSize = QUICK_PICKS_PAGE_SIZE; // 5 songs plus the See all card
       const totalPages = Math.max(1, Math.ceil(pool.length / pageSize));
       if(typeof page === 'number') currentQuickPage = ((page % totalPages) + totalPages) % totalPages;
       if(currentQuickPage >= totalPages) currentQuickPage = 0;
 
       const start = currentQuickPage * pageSize;
       const slice = pool.slice(start, start + pageSize);
-      const nextKey = currentMood + '|' + currentQuickPage + '|' + state.currentIndex + '|' + (state.isPlaying ? 1 : 0) + '|' + slice.map(s => s.id).join(',');
+      const nextKey = currentMood + '|' + currentQuickPage + '|' + state.currentIndex + '|' + (state.isPlaying ? 1 : 0) + '|' + pool.length + '|' + slice.map(s => s.id).join(',');
       if (nextKey === quickPicksKey) return;
       quickPicksKey = nextKey;
 
@@ -283,15 +293,29 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
         `;
       }).join('');
 
-      container.innerHTML = html;
+      const seeAllTarget = currentMood === 'favorites' || currentMood === 'recent'
+        ? `data-open-search-category="${currentMood}"`
+        : 'data-open-library-tracks';
+      container.innerHTML = html + `
+        <button type="button" class="ytm-track-card ytm-track-card-more" ${seeAllTarget} title="See all songs">
+          <div class="ytm-track-art ytm-track-more-art" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></div>
+          <div class="ytm-track-info">
+            <div class="ytm-track-title">See all</div>
+            <div class="ytm-track-artist">${pool.length} song${pool.length !== 1 ? 's' : ''}</div>
+          </div>
+        </button>
+      `;
     }
 
     export function setupMoodChips(){
       const chips = document.querySelectorAll('#ytmMoodChips .ytm-chip');
       chips.forEach(chip => {
         chip.addEventListener('click', (e) => {
-          chips.forEach(c => c.classList.remove('active'));
           const target = e.currentTarget as HTMLElement;
+          /* Destination chips open another view. They are not moods, so they
+             do not stay lit as the active filter. */
+          if (target.dataset.destination === 'albums') { openHomeAlbums(); return; }
+          chips.forEach(c => c.classList.remove('active'));
           target.classList.add('active');
           currentMood = target.dataset.mood || 'all';
           currentQuickPage = 0;
@@ -355,7 +379,7 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       }
 
       const topArtists = artists.slice(0, 16);
-      const key = topArtists.map(a => a.key + '|' + a.name + '|' + a.img + '|' + a.count).join('~');
+      const key = topArtists.map(a => a.key + '|' + a.name + '|' + a.img + '|' + a.count).join('~') + '|all:' + artists.length;
       if (key === artistsShelfKey) return;
       artistsShelfKey = key;
       shelf.innerHTML = topArtists.map(a => `
@@ -367,7 +391,13 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
           <div class="ytm-artist-name">${escapeHtml(a.name)}</div>
           <div class="ytm-artist-sub">${a.count} song${a.count !== 1 ? 's' : ''}</div>
         </button>
-      `).join('');
+      `).join('') + `
+        <button type="button" class="ytm-artist-card ytm-artist-card-more" data-open-home-artists title="See all artists">
+          <div class="ytm-artist-art-wrap ytm-artist-more-art" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></div>
+          <div class="ytm-artist-name">See all</div>
+          <div class="ytm-artist-sub">${artists.length} artist${artists.length !== 1 ? 's' : ''}</div>
+        </button>
+      `;
     }
 
     export function renderArtistsFullGrid() {
@@ -471,9 +501,23 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       const target = event.target as Element;
       const arrow = target.closest<HTMLElement>('[data-album-arrow]');
       if (arrow) { scrollHomeAlbums(Number(arrow.dataset.albumArrow) || 1); return; }
+      const railArrow = target.closest<HTMLElement>('[data-rail-arrow]');
+      if (railArrow) {
+        const direction = Number(railArrow.dataset.railArrow) || 1;
+        const targetId = railArrow.dataset.railTarget;
+        const rail = targetId
+          ? document.getElementById(targetId)
+          : railArrow.closest<HTMLElement>('.artist-spotlight-block')?.querySelector<HTMLElement>('.recent-scroll');
+        rail?.scrollBy({ left: direction * Math.max(rail.clientWidth * 0.8, 220), behavior: 'smooth' });
+        return;
+      }
       const albumButton = target.closest<HTMLElement>('[data-open-album]');
       if (albumButton) { openAlbumDetail(albumButton.dataset.openAlbum || ''); return; }
       if (target.closest<HTMLElement>('[data-open-home-albums]')) { openHomeAlbums(); return; }
+      if (target.closest<HTMLElement>('[data-open-home-artists]')) { openHomeArtistsTab(); return; }
+      if (target.closest<HTMLElement>('[data-open-library-tracks]')) { openLibraryTracks(); return; }
+      const searchTarget = target.closest<HTMLElement>('[data-open-search-category]');
+      if (searchTarget) { (globalThis as any).goToSearchCategory?.(searchTarget.dataset.openSearchCategory || 'all'); return; }
       const button = target.closest<HTMLElement>('[data-open-artist]');
       if (!button) return;
       const artist = getAllArtists().find(entry => entry.key === button.dataset.openArtist);
@@ -525,7 +569,7 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       const indexById = new Map<string, number>();
       state.songs.forEach((song, i) => indexById.set(String(song.id), i));
       const visible = artists.slice(0, BLOCK_LIMIT);
-      const key = visible.map(g => g.key + '|' + g.cover + '|' + g.name + '|' + g.songs.slice(0, RAIL_LIMIT).map(s => s.id).join(',')).join('~');
+      const key = visible.map(g => g.key + '|' + g.cover + '|' + g.name + '|' + g.songs.length + '|' + g.songs.slice(0, RAIL_LIMIT).map(s => s.id).join(',')).join('~');
       if (key === spotlightKey) return;
       spotlightKey = key;
       container.innerHTML = visible.map((g:any)=>{
@@ -534,12 +578,21 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
           if(idx < 0) return '';
           return `<div class="spotlight-card" role="button" tabindex="0" aria-label="Play ${escapeHtml(s.title||'')}${s.artist ? ' by ' + escapeHtml(s.artist) : ''}" data-play-song-id="${escapeHtml(s.id)}"><img src="${escapeHtml(s.img||DEFAULT_COVER)}" alt="" loading="lazy" decoding="async"><p class="sc-title">${escapeHtml(s.title)}</p><p class="sc-sub">${escapeHtml(s.artist)}</p></div>`;
         }).join('');
+        const more = `<button type="button" class="spotlight-card spotlight-card-more" data-open-artist="${escapeHtml(g.key)}" title="See all songs by ${escapeHtml(g.name)}" aria-label="See all songs by ${escapeHtml(g.name)}">
+          <span class="spotlight-card-more-art" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+          <p>See all</p>
+          <p class="sc-sub">${g.songs.length} song${g.songs.length !== 1 ? 's' : ''}</p>
+        </button>`;
         return `<div class="artist-spotlight-block" style="margin-bottom:24px">
           <div class="spotlight-header">
             <img class="spotlight-avatar" src="${escapeHtml(g.cover||DEFAULT_COVER)}" alt="" loading="lazy" decoding="async">
-            <div><p style="font-size:11px;color:var(--text-sub)">More from</p><p style="font-size:16px;font-weight:800">${escapeHtml(g.name)}</p></div>
+            <div class="spotlight-head-text"><p style="font-size:11px;color:var(--text-sub)">More from</p><p style="font-size:16px;font-weight:800">${escapeHtml(g.name)}</p></div>
+            <div class="ytm-head-actions spotlight-actions">
+              <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" title="Previous songs by ${escapeHtml(g.name)}" aria-label="Previous songs by ${escapeHtml(g.name)}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+              <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" title="More songs by ${escapeHtml(g.name)}" aria-label="More songs by ${escapeHtml(g.name)}"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+            </div>
           </div>
-          <div class="recent-scroll">${cards}</div>
+          <div class="recent-scroll">${cards}${more}</div>
         </div>`;
       }).join('');
     }
@@ -574,7 +627,11 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       c.innerHTML=auraPickIds.map(id=>{
         const i=state.songs.findIndex(s=>s.id===id), s=state.songs[i]; if(!s) return '';
         return `<div class="aura-pick" role="button" tabindex="0" aria-label="Play ${escapeHtml(s.title||'')}${s.artist ? ' by ' + escapeHtml(s.artist) : ''}" data-play-song-id="${escapeHtml(s.id)}"><img src="${escapeHtml(s.img||DEFAULT_COVER)}" alt="" loading="lazy" decoding="async"><span class="aura-pick-play"><i class="fa-solid fa-play"></i></span><div class="aura-pick-info"><b>${escapeHtml(s.title||'')}</b><span>${escapeHtml(s.artist||'')}</span></div></div>`;
-      }).join('');
+      }).join('') + `<button type="button" class="aura-pick aura-pick-more" data-open-library-tracks title="See all songs">
+        <span class="aura-pick-more-art" aria-hidden="true"><i class="fa-solid fa-chevron-right"></i></span>
+        <b>See all</b>
+        <span class="aura-pick-more-sub">${state.songs.length} song${state.songs.length !== 1 ? 's' : ''}</span>
+      </button>`;
     }
     setTimeout(()=>renderAuraPicks(),0);
 
