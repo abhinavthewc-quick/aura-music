@@ -4,7 +4,9 @@ import { playSong } from './player';
 import { escapeHtml } from './radio';
 import { DEFAULT_COVER } from '../core/catalog';
 import { $, state } from '../core/state';
-import { getArtistGroups, setLibView } from './library';
+import { getArtistGroups, setLibView, songItemHTML } from './library';
+import { playTrackSequence } from './queue';
+import { trackAvailable } from '../core/track-identity';
 import { goTab } from '../ui/nav';
 import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './artist-page';
 import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
@@ -32,6 +34,16 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
     }
 
 /* ===== 3105-3161 ===== */
+    function trackPlayable(song: any){ return trackAvailable(song); }
+    function shuffle<T>(list: T[]): T[] {
+      const out = [...list];
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    }
+
     /* Home: quick-access tiles built from real library data */
     export function renderQuickAccess(){
       if(typeof updateDesktopHeroStats==='function') updateDesktopHeroStats();
@@ -146,6 +158,61 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
+    /* Favorites and Recent used to filter Quick picks in place. Each pill is
+       its own page now, with the full list, Play all and Shuffle. */
+    export function openHomeCollection(kind: string){
+      const view = $('homeCollectionView');
+      if(!view) return;
+      const isFavorites = kind === 'favorites';
+      const songs = isFavorites
+        ? state.songs.filter((song: any) => song.favorite && !song.isWebResult)
+        : state.recentlyPlayed
+          .map((recent: any) => state.songs.find((song: any) => String(song.id) === String(recent.id)))
+          .filter((song: any) => song && !song.isWebResult);
+      const title = isFavorites ? 'Favorites' : 'Recently played';
+      const mainView = $('homeMainView');
+      const artistsView = $('homeArtistsView');
+      const detailView = $('homeArtistDetailView');
+      const albumDetail = $('homeAlbumDetailView');
+      $('tabHome')?.classList.remove('artist-detail-open', 'album-detail-open');
+      if(mainView) mainView.style.display = 'none';
+      if(artistsView) artistsView.style.display = 'none';
+      if(detailView) detailView.style.display = 'none';
+      if(albumDetail) albumDetail.style.display = 'none';
+      view.style.display = 'block';
+      view.innerHTML = `<div class="home-collection-head">
+        <button type="button" class="home-collection-back" data-home-collection-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
+        <div class="home-collection-title-wrap"><h2 class="home-collection-title">${title}</h2><p class="home-collection-sub">${songs.length} song${songs.length === 1 ? '' : 's'}</p></div>
+        <div class="home-collection-actions">
+          <button type="button" class="ytm-play-all-btn" data-home-collection-play ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
+          <button type="button" class="ytm-play-all-btn" data-home-collection-shuffle ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i> Shuffle</button>
+        </div>
+      </div>
+      ${songs.length
+        ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song)).join('')}</div>`
+        : `<p class="home-empty">${isFavorites ? 'No favorite songs yet. Tap the heart on a song to add it.' : 'No recently played songs yet.'}</p>`}`;
+      view.querySelector('[data-home-collection-back]')?.addEventListener('click', () => {
+        showDefaultHomeView();
+        const allChip = $('homeAllChip');
+        if(allChip){
+          document.querySelectorAll('#ytmMoodChips .ytm-chip').forEach(c => c.classList.remove('active'));
+          allChip.classList.add('active');
+        }
+        currentMood = 'all';
+        currentQuickPage = 0;
+        quickPicksKey = '';
+        renderQuickPicks();
+      });
+      view.querySelector('[data-home-collection-play]')?.addEventListener('click', () => {
+        if(songs.length) playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: title, startId: songs[0].id });
+      });
+      view.querySelector('[data-home-collection-shuffle]')?.addEventListener('click', () => {
+        if(!songs.length) return;
+        const first = songs[Math.floor(Math.random() * songs.length)];
+        playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: title, startId: first.id, shuffle: true });
+      });
+    }
+
     let openAlbumName = '';
     let albumsReturnScroll = 0;
     function mountHomeAlbumDetail(album: AlbumEntry){
@@ -168,6 +235,8 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       if(mainView) mainView.style.display = 'none';
       if(artistsView) artistsView.style.display = 'none';
       if(artistDetail) artistDetail.style.display = 'none';
+      const collectionView = $('homeCollectionView');
+      if(collectionView) collectionView.style.display = 'none';
       if(albumDetail) albumDetail.style.display = 'block';
       mountHomeAlbumDetail(album);
       goTab('tabHome');
@@ -191,6 +260,7 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
        page flash and re-decode artwork, so each rail compares a cheap
        signature first and only writes the DOM when something actually changed. */
     let quickPicksKey = '';
+    let quickPickOrder: string[] = [];
     let artistsShelfKey = '';
     let spotlightKey = '';
 
@@ -216,7 +286,7 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
        preview uses this to show a different set of tracks instead of repeating
        the same tracks on the same page. */
     export function quickPicksIds(): Set<string> {
-      let pool = state.songs.filter((song) => !song.missing);
+      let pool = state.songs.filter((song) => !song.missing && !song.isWebResult);
       if (currentMood === 'favorites') pool = pool.filter((song) => song.favorite);
       if (currentMood === 'recent') pool = state.recentlyPlayed.map((recent) => pool.find((song) => String(song.id) === String(recent.id))).filter(Boolean);
       const pageSize = QUICK_PICKS_PAGE_SIZE;
@@ -254,13 +324,29 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
         return;
       }
 
-      let pool = state.songs.filter((song) => !song.missing);
+      let pool = state.songs.filter((song) => !song.missing && !song.isWebResult);
       if (currentMood === 'favorites') pool = pool.filter((song) => song.favorite);
       if (currentMood === 'recent') pool = state.recentlyPlayed.map((recent) => pool.find((song) => String(song.id) === String(recent.id))).filter(Boolean);
       if (!pool.length) {
         if(quickPicksKey === 'none') return;
         quickPicksKey = 'none';
         container.innerHTML = '<p class="home-empty">No tracks in this collection yet. Choose All or add a favorite from your library.</p>'; return;
+      }
+
+      /* A refresh re-rolls the order without touching the library itself. */
+      if (quickPickOrder.length) {
+        const byId = new Map(pool.map((song) => [String(song.id), song]));
+        const arranged: any[] = [];
+        const seen = new Set<string>();
+        for (const id of quickPickOrder) {
+          const song = byId.get(id);
+          if (song && !seen.has(id)) { arranged.push(song); seen.add(id); }
+        }
+        for (const song of pool) {
+          const id = String(song.id);
+          if (!seen.has(id)) { arranged.push(song); seen.add(id); }
+        }
+        pool = arranged;
       }
 
       const pageSize = QUICK_PICKS_PAGE_SIZE; // 5 songs plus the See all card
@@ -307,6 +393,18 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       `;
     }
 
+    /* Quick picks refresh: shuffle the pool and show it from the first page. */
+    export function refreshQuickPicks(){
+      let pool = state.songs.filter((song) => !song.missing && !song.isWebResult && trackPlayable(song));
+      if (currentMood === 'favorites') pool = pool.filter((song) => song.favorite);
+      if (currentMood === 'recent') pool = state.recentlyPlayed.map((recent) => pool.find((song) => String(song.id) === String(recent.id))).filter(Boolean);
+      const shuffled = shuffle(pool);
+      quickPickOrder = shuffled.map((song) => String(song.id));
+      currentQuickPage = 0;
+      quickPicksKey = '';
+      renderQuickPicks();
+    }
+
     export function setupMoodChips(){
       const chips = document.querySelectorAll('#ytmMoodChips .ytm-chip');
       chips.forEach(chip => {
@@ -315,6 +413,12 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
           /* Destination chips open another view. They are not moods, so they
              do not stay lit as the active filter. */
           if (target.dataset.destination === 'albums') { openHomeAlbums(); return; }
+          if (target.dataset.destination === 'favorites' || target.dataset.destination === 'recent') {
+            chips.forEach(c => c.classList.remove('active'));
+            target.classList.add('active');
+            openHomeCollection(target.dataset.destination);
+            return;
+          }
           chips.forEach(c => c.classList.remove('active'));
           target.classList.add('active');
           currentMood = target.dataset.mood || 'all';
@@ -327,6 +431,8 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
           }
         });
       });
+
+      $('quickRefreshBtn')?.addEventListener('click', () => refreshQuickPicks());
 
       $('quickPrevBtn')?.addEventListener('click', () => {
         renderQuickPicks(currentQuickPage - 1);
@@ -434,10 +540,12 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       const artistsView = $('homeArtistsView');
       const detailView = $('homeArtistDetailView');
       const albumDetail = $('homeAlbumDetailView');
+      const collectionView = $('homeCollectionView');
       $('tabHome')?.classList.remove('artist-detail-open', 'album-detail-open');
       if (mainView) mainView.style.display = 'none';
       if (detailView) detailView.style.display = 'none';
       if (albumDetail) albumDetail.style.display = 'none';
+      if (collectionView) collectionView.style.display = 'none';
       if (artistsView) {
         artistsView.style.display = 'block';
         renderArtistsFullGrid();
@@ -449,10 +557,12 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       const artistsView = $('homeArtistsView');
       const detailView = $('homeArtistDetailView');
       const albumDetail = $('homeAlbumDetailView');
+      const collectionView = $('homeCollectionView');
       $('tabHome')?.classList.remove('artist-detail-open', 'album-detail-open');
       if (artistsView) artistsView.style.display = 'none';
       if (detailView) detailView.style.display = 'none';
       if (albumDetail) albumDetail.style.display = 'none';
+      if (collectionView) collectionView.style.display = 'none';
       if (mainView) mainView.style.display = 'block';
     }
 
@@ -473,9 +583,11 @@ import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
       const albumDetail = $('homeAlbumDetailView');
       $('tabHome')?.classList.remove('album-detail-open');
       $('tabHome')?.classList.add('artist-detail-open');
+      const collectionView = $('homeCollectionView');
       if (mainView) mainView.style.display = 'none';
       if (artistsView) artistsView.style.display = 'none';
       if (albumDetail) albumDetail.style.display = 'none';
+      if (collectionView) collectionView.style.display = 'none';
       if (detailView) detailView.style.display = 'block';
 
       if (detailView) renderArtistPage(detailView, artist, { prefix: 'artist', onBack: closeArtistDetail });

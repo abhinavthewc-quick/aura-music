@@ -1,5 +1,6 @@
 import { stateHTML } from '../core/dom';
-import { songItemHTML } from './library';
+import { DEFAULT_COVER } from '../core/catalog';
+import { getArtistGroups, songItemHTML } from './library';
 import { goTab } from '../ui/nav';
 import { $, state } from '../core/state';
 
@@ -33,6 +34,175 @@ let renderedCount = 0;
    the page depth means the list does not jump back to 30 rows underneath the
    pointer. */
 let lastQueryKey = '';
+
+/* ---------- Artist matches ----------
+   A query that names an artist in the library should surface the artist
+   itself, not only the songs credited to them. Clicking the card opens the
+   Home artist page. */
+function renderArtistMatches(query: string): void {
+  const host = $('searchArtistsList');
+  if (!host) return;
+  if (!query) { host.hidden = true; host.innerHTML = ''; return; }
+  const artists = getArtistGroups()
+    .filter((group: any) => String(group.name || '').toLocaleLowerCase().includes(query))
+    .slice(0, 4);
+  if (!artists.length) { host.hidden = true; host.innerHTML = ''; return; }
+  host.hidden = false;
+  host.innerHTML = artists.map((group: any) => `<button type="button" class="search-artist-result" data-search-artist="${escapeAttr(group.name)}" aria-label="Open artist ${escapeAttr(group.name)}">
+    <img src="${escapeAttr(group.cover || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async">
+    <span class="search-artist-meta"><span class="search-artist-name">${escapeHtmlText(group.name)} <i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><span class="search-artist-sub">Artist · ${group.songs.length} song${group.songs.length === 1 ? '' : 's'}</span></span>
+    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+  </button>`).join('');
+}
+
+function escapeHtmlText(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] as string));
+}
+const escapeAttr = escapeHtmlText;
+
+/* ---------- Web fallback ----------
+   When nothing in the library matches, the query is sent to YouTube through
+   the `/api/ytsearch` Pages Function (Piped proxy with cache). On the dev
+   server, where `/api` is not mounted, the same Piped endpoint is called
+   directly. Results carry title, artist, artwork and duration; clicking one
+   plays the video inside the Aura player and returns to the library when the
+   video ends. */
+interface WebResult {
+  videoId: string;
+  title: string;
+  artist: string;
+  duration: string;
+  durationSeconds: number;
+  thumbnail: string;
+}
+
+type WebState = 'idle' | 'loading' | 'done' | 'error';
+let webResults: WebResult[] = [];
+let webState: WebState = 'idle';
+let webToken = 0;
+let webTimer = 0;
+let lastWebQuery = '';
+let webPendingQuery = '';
+
+function formatSeconds(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(total / 60), rest = total % 60;
+  return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+function normalizeWebItem(raw: any): WebResult | null {
+  if (!raw || typeof raw !== 'object' || raw.isShort) return null;
+  const urlMatch = /[?&]v=([A-Za-z0-9_-]{11})/.exec(String(raw.url || ''));
+  const videoId = String(raw.videoId || urlMatch?.[1] || '').slice(0, 11);
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+  const title = String(raw.title || 'YouTube video').trim();
+  const artist = String(raw.artist || raw.uploaderName || raw.channel || 'YouTube').replace(/\s*-\s*Topic$/i, '').trim() || 'YouTube';
+  let durationSeconds = Number(raw.durationSeconds ?? raw.duration);
+  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) durationSeconds = 0;
+  const duration = typeof raw.duration === 'string' && raw.duration.includes(':') ? raw.duration : (durationSeconds ? formatSeconds(durationSeconds) : '');
+  const thumbnail = String(raw.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`);
+  return { videoId, title, artist, duration, durationSeconds, thumbnail };
+}
+
+function renderWebResults(): void {
+  const section = $('webSearchSection');
+  if (!section) return;
+  section.hidden = webState === 'idle' && !webResults.length;
+  const label = $('webSearchLabel'), status = $('webSearchStatus'), list = $('webResultsList');
+  if (!label || !status || !list) return;
+  if (webState === 'loading') {
+    label.textContent = 'Searching YouTube…';
+    status.textContent = `Looking for “${webPendingQuery}” on the web`;
+    list.innerHTML = '<div class="web-search-loading" aria-hidden="true"><div class="skeleton-block skeleton-cover"></div><div class="skeleton-lines"><div class="skeleton-block skeleton-line"></div><div class="skeleton-block skeleton-line short"></div></div></div>';
+    return;
+  }
+  if (webState === 'error') {
+    label.textContent = 'Web search unavailable';
+    status.textContent = 'YouTube could not be reached right now. Try again in a moment.';
+    list.innerHTML = '';
+    return;
+  }
+  if (webState === 'done') {
+    label.textContent = `From YouTube · ${webResults.length} result${webResults.length === 1 ? '' : 's'}`;
+    status.textContent = webResults.length ? 'Not in your library. Plays from YouTube, then returns to your library.' : 'No videos found for this search.';
+    list.innerHTML = webResults.map((result) => `<div class="song-item web-result-item">
+      <button type="button" class="song-info" data-web-video-id="${escapeAttr(result.videoId)}" aria-label="Play ${escapeAttr(result.title)} on YouTube">
+        <img src="${escapeAttr(result.thumbnail)}" alt="" loading="lazy" decoding="async">
+        <span class="song-meta"><span class="song-title">${escapeHtmlText(result.title)}</span><span class="song-artist">${escapeHtmlText(result.artist)}${result.duration ? ' · ' + escapeHtmlText(result.duration) : ''}</span></span>
+      </button>
+      <span class="web-result-badge">YouTube</span>
+    </div>`).join('');
+    return;
+  }
+  list.innerHTML = '';
+}
+
+function clearWebSearch(): void {
+  window.clearTimeout(webTimer);
+  webToken += 1;
+  webResults = [];
+  webState = 'idle';
+  lastWebQuery = '';
+  webPendingQuery = '';
+  renderWebResults();
+}
+
+async function fetchWebResults(query: string, signal?: AbortSignal): Promise<WebResult[]> {
+  const endpoints = [
+    `/api/ytsearch?q=${encodeURIComponent(query)}`,
+    `https://api.piped.private.coffee/search?q=${encodeURIComponent(query)}&filter=videos`,
+  ];
+  let lastError: unknown = null;
+  for (const url of endpoints) {
+    try {
+      const response = await fetch(url, { headers: { Accept: 'application/json' }, signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const type = response.headers.get('content-type') || '';
+      if (!type.includes('json')) throw new Error('Unexpected response');
+      const data = await response.json();
+      const items = Array.isArray(data?.results) ? data.results : Array.isArray(data?.items) ? data.items : [];
+      const mapped = items.map(normalizeWebItem).filter(Boolean) as WebResult[];
+      if (mapped.length) return mapped;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      lastError = error;
+    }
+  }
+  if (lastError) throw lastError;
+  return [];
+}
+
+async function runWebSearch(query: string, token: number, signal?: AbortSignal): Promise<void> {
+  try {
+    const results = await fetchWebResults(query, signal);
+    if (token !== webToken) return;
+    webResults = results;
+    webState = 'done';
+    renderWebResults();
+  } catch {
+    if (token !== webToken) return;
+    webState = 'error';
+    renderWebResults();
+  }
+}
+
+function scheduleWebSearch(query: string): void {
+  if (query.length < 2) { clearWebSearch(); return; }
+  if (query === lastWebQuery && (webState === 'loading' || webState === 'done')) return;
+  window.clearTimeout(webTimer);
+  lastWebQuery = query;
+  webPendingQuery = query;
+  webToken += 1;
+  const token = webToken;
+  webState = 'loading';
+  webResults = [];
+  renderWebResults();
+  webTimer = window.setTimeout(() => {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const abortTimer = controller ? window.setTimeout(() => controller.abort(), 9000) : 0;
+    void runWebSearch(query, token, controller?.signal).finally(() => { if (abortTimer) window.clearTimeout(abortTimer); });
+  }, 450);
+}
 
 export function songsForCategory(): any[] {
   if (searchCategory === 'favorites') return state.songs.filter((song: any) => song.favorite);
@@ -102,7 +272,7 @@ function renderResults(): void {
       : stateHTML(
         'noresults',
         'No matches in your library',
-        'Try a title, artist, album, or film already available in Aura Music.',
+        'Try a title, artist, album, or film already available in Aura Music — or pick a YouTube result below.',
       );
     renderedCount = 0;
     updateMoreButton();
@@ -143,6 +313,9 @@ export function applySearch(): void {
   syncSearchChrome();
   syncCategoryChrome();
   renderResults();
+  renderArtistMatches(query);
+  if (query.length >= 2 && currentResults.length === 0) scheduleWebSearch(query);
+  else clearWebSearch();
 }
 
 /* Kept under its old name: other modules call it after a change that can
@@ -188,6 +361,8 @@ export function closeSearch(clear = true): void {
     visibleCount = 0;
     renderedCount = 0;
     $('searchResultsList')?.replaceChildren();
+    renderArtistMatches('');
+    clearWebSearch();
     syncCategoryChrome();
   }
   syncSearchChrome();
@@ -264,6 +439,30 @@ if (clearButton) {
 $('searchMoreBtn')?.addEventListener('click', () => {
   visibleCount = Math.min(currentResults.length, visibleCount + PAGE_SIZE);
   renderResults();
+});
+
+/* Artist card in the search panel: close search and open the artist page. */
+$('searchArtistsList')?.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-search-artist]');
+  if (!button) return;
+  const name = button.dataset.searchArtist || '';
+  if (!name) return;
+  closeSearch(true);
+  (globalThis as any).openArtistDetail?.(name);
+});
+
+/* YouTube result: hand the normalized track to the player. */
+$('webResultsList')?.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-web-video-id]');
+  if (!button) return;
+  const result = webResults.find((item) => item.videoId === button.dataset.webVideoId);
+  if (!result) return;
+  closeSearch(true);
+  (globalThis as any).playWebResult?.({
+    id: `youtube-${result.videoId}`, videoId: result.videoId, title: result.title, artist: result.artist,
+    img: result.thumbnail, thumbnail: result.thumbnail, duration: result.durationSeconds || 0,
+    url: '', favorite: false, isLocal: false, missing: false, isYouTube: true, isWebResult: true,
+  });
 });
 
 $('browseGrid')?.querySelectorAll<HTMLElement>('.browse-tile').forEach((tile) => {

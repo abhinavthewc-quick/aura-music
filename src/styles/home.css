@@ -84,14 +84,14 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
 /* The picks are photographs, so the card is the picture. A slot that has no
    picture yet takes the same cover tone as every other empty slot, which also
    gives the card an edge against a black page. */
-.aura-pick { position: relative; flex: 0 0 180px; height: 200px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cover-slot); cursor: pointer; scroll-snap-align: start; }
+.aura-pick { position: relative; flex: 0 0 204px; height: 226px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--cover-slot); cursor: pointer; scroll-snap-align: start; }
 .aura-pick img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* Image-legibility gradients are not application surface colors. */
 .aura-pick::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(0, 0, 0, .86)); pointer-events: none; }
 .aura-pick-play { position: absolute; z-index: 2; top: 12px; right: 12px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(0, 0, 0, .62); color: #fff; }
 .aura-pick-info { position: absolute; z-index: 2; right: 12px; bottom: 12px; left: 12px; color: #fff; }
 .aura-pick-info b, .aura-pick-info span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.aura-pick-info b { font-size: 14px; font-weight: 600; }
+.aura-pick-info b { font-size: 15px; font-weight: 600; }
 .aura-pick-info span { margin-top: 3px; color: rgba(255, 255, 255, .75); font-size: 12px; }
 .recent-card, .spotlight-card { flex: 0 0 142px; width: 142px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; scroll-snap-align: start; }
 .recent-card img, .spotlight-card img { display: block; width: 142px; height: 142px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); object-fit: cover; }
@@ -180,7 +180,7 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
      would leave a half-empty row, so it is not shown at this width. */
   .quick-tile-soundscape { display: flex; }
   .soundscape-card { display: none; }
-  .aura-pick { flex-basis: 158px; height: 180px; }
+  .aura-pick { flex-basis: 180px; height: 204px; }
   .recent-card, .spotlight-card { flex-basis: 140px; width: 140px; }
   .recent-card img, .spotlight-card img { width: 140px; height: 140px; }
   /* On phones the album sleeves match the Picked for you cards. */
@@ -202,3 +202,13 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
 .ytm-artist-card[aria-hidden="true"] .ytm-artist-name,
 .ytm-artist-card[aria-hidden="true"] .ytm-artist-sub { height: 10px; }
 .aura-pick-ph { position: absolute; inset: 0; border-radius: inherit; }
+
+/* Home collection pages: Favorites and Recently played open here. */
+.home-collection-page { padding-bottom: 32px; }
+.home-collection-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 18px; }
+.home-collection-back { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 8px 14px 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; }
+.home-collection-back:hover { background: var(--hover); color: var(--text); }
+.home-collection-title-wrap { flex: 1; min-width: 0; }
+.home-collection-title { margin: 0; color: var(--text); font-size: clamp(24px, 2.6vw, 30px); font-weight: 600; letter-spacing: -.03em; }
+.home-collection-sub { margin-top: 3px; color: var(--text-sub); font-size: 12px; }
+.home-collection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

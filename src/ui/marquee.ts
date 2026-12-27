@@ -5,7 +5,7 @@
    - Re-checks on song change, resize, font load and player open/close.
    - Respects prefers-reduced-motion (static text with ellipsis instead). */
 (function(){
-  const TITLE_IDS = ['currentTitle', 'fullTitle', 'fullHeaderTitle'];
+  const TITLE_IDS = ['currentTitle', 'fullTitle'];
   const SPEED = 40;   // px/s
   const GAP = 40;     // px between repeat
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
