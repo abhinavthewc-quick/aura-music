@@ -7,7 +7,7 @@ import {
 } from '../core/playback-context';
 import { deleteTrack, openEditModal, playArtistByKey, restoreLocalFile, toggleFavorite } from './library';
 import {
-  openPlayerSheet, pausePlayback, playSong, restartCurrentTrack,
+  openPlayerSheet, pausePlayback, playSong, playYouTubeInsideAura, restartCurrentTrack,
   currentPlaybackTime,
 } from './player';
 import { currentRadioStation, escapeHtml } from './radio';
@@ -56,6 +56,55 @@ export function playTrackSequence(ids: Array<string | number>, options: Playback
   });
   state.playbackContext.queue = previousQueue;
   const started = playContextId(state.playbackContext.currentId);
+  renderUpNext();
+  return started;
+}
+
+/* A web result is a temporary YouTube track that is not part of the library.
+   Playing one leaves the library playback context in place, so the end of the
+   video can take the listener back to their library songs. */
+export function playWebResult(song: any): boolean {
+  if (!song || !/^[A-Za-z0-9_-]{11}$/.test(String(song.videoId || ''))) return false;
+  const existing = state.songs.find((item: any) => item.isWebResult && String(item.videoId) === String(song.videoId));
+  if (existing) {
+    void playYouTubeInsideAura(existing.videoId, existing.title, existing.img, false, true, existing);
+    return true;
+  }
+  if (!state.playbackContext) ensurePlaybackContext();
+  const webSong = {
+    ...song, id: song.id || `youtube-${song.videoId}`, img: song.img || song.thumbnail || '',
+    url: '', favorite: false, isLocal: false, missing: false, isYouTube: true, isWebResult: true,
+  };
+  void playYouTubeInsideAura(webSong.videoId, webSong.title, webSong.img, false, true, webSong);
+  return true;
+}
+
+function pruneWebResults(): void {
+  const current = state.songs[state.currentIndex];
+  for (let i = state.songs.length - 1; i >= 0; i--) {
+    if (state.songs[i]?.isWebResult) state.songs.splice(i, 1);
+  }
+  state.currentIndex = current ? state.songs.indexOf(current) : -1;
+}
+
+/* Called when a web result ends: resume the library songs where they were. */
+export function playLibraryAfterWeb(): boolean {
+  const context = state.playbackContext;
+  let started = false;
+  if (context && context.order.length) {
+    const id = context.currentId && playable(context.currentId) ? context.currentId : context.order.find(playable);
+    if (id) started = playContextId(id);
+  }
+  if (!started) {
+    const library = state.songs.filter((song: any) => trackAvailable(song) && !song.isWebResult);
+    if (!library.length) { pruneWebResults(); renderUpNext(); return false; }
+    const first = stableTrackRef(library[0]);
+    state.playbackContext = createPlaybackContext(library.map(stableTrackRef), {
+      source: 'library', label: 'Library', startId: first, shuffle: state.isShuffle,
+    });
+    started = playContextId(first);
+  }
+  pruneWebResults();
   renderUpNext();
   return started;
 }

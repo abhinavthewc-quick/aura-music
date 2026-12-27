@@ -3,9 +3,9 @@ import { currentRadioQuery } from './features/radio';
 import { toast } from './core/dom';
 import { navClick, goTab } from './ui/nav';
 import { playSong } from './features/player';
-import { openTrackMenu, playTrackSequence, queueTrackAction } from './features/queue';
+import { openTrackMenu, playTrackSequence, playWebResult, queueTrackAction } from './features/queue';
 import {
-  closeEditModal, importLocalAudio, retryCatalog, saveEditedTrack,
+  closeEditModal, importLocalAudio, refreshLibraryPreview, retryCatalog, saveEditedTrack,
   setLibView, toggleFavorite, toggleStatsPanel,
 } from './features/library';
 import {
@@ -39,8 +39,8 @@ Object.assign(globalThis, {
   addTrackToPlaylist, removeTrackFromPlaylist, playPlaylist, deletePlaylist,
   openPlaylistPicker, closePlaylistPicker, playlistPageShare, playlistPageMore, drawerPlaylistTap,
   playSong,
-  queueTrackAction, openTrackMenu, playTrackSequence,
-  closeEditModal, importLocalAudio, retryCatalog, saveEditedTrack,
+  queueTrackAction, openTrackMenu, playTrackSequence, playWebResult,
+  closeEditModal, importLocalAudio, refreshLibraryPreview, retryCatalog, saveEditedTrack,
   setLibView, toggleFavorite, toggleStatsPanel,
   goToSearchCategory, runSearchChip, openSearch, closeSearch,
   renderAuraPicks, resumeLastPlayed, shuffleAll,

@@ -1,11 +1,5 @@
 /* Radio uses the same matte surfaces. Its photograph supplies the color. */
-.radio-tea-hero { position: relative; min-height: 230px; margin-bottom: 24px; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-1); color: #fff; }
-.radio-tea-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.radio-tea-hero-fade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.08) 10%, rgba(0,0,0,.8)); }
-.radio-tea-hero-content { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: flex-end; min-height: 230px; padding: 28px; }
-.radio-tea-hero-content h2 { margin: 0 0 8px; color: #fff; font-size: 32px; font-weight: 600; letter-spacing: -.035em; }
-.radio-tea-sub { max-width: 58ch; margin: 0; color: rgba(255,255,255,.85); font-size: 13px; line-height: 1.55; }
-.radio-live-badge { position: absolute; z-index: 1; top: 16px; right: 16px; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 10px; border: 1px solid rgba(255,255,255,.15); border-radius: var(--radius-pill); background: rgba(0,0,0,.5); color: #fff; font-size: 12px; }
+.radio-page-heading { margin: 0 0 22px; color: var(--text); font-size: clamp(26px, 2.6vw, 32px); font-weight: 600; letter-spacing: -.035em; }
 .radio-live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .radio-segment-row { display: flex; gap: 8px; margin-bottom: 20px; }
 .radio-segment-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; }
@@ -86,5 +80,5 @@
 .radio-full-ctrl { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 18px; }
 .radio-full-ctrl:hover { background: var(--hover); color: var(--text); }
 .radio-full-ctrl.play { width: 64px; height: 64px; background: var(--accent); color: var(--accent-ink); font-size: 24px; }
-@media (max-width: 700px) { .radio-list { grid-template-columns: 1fr; } .radio-station { padding: 10px 4px; } .radio-tea-hero, .radio-tea-hero-content { min-height: 200px; } .radio-tea-hero-content { padding: 24px 20px; } }
+@media (max-width: 700px) { .radio-list { grid-template-columns: 1fr; } .radio-station { padding: 10px 4px; } }
 @media (min-width: 900px) { .radio-full-overlay { bottom: var(--np-bar-h); align-items: center; justify-content: center; padding-top: 72px; } .radio-full-header { position: absolute; top: 16px; right: 24px; left: 24px; } .radio-vinyl-stage { width: min(48vh, 420px); } }

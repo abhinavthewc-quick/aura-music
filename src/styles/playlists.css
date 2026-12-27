@@ -61,6 +61,16 @@
 .playlists-empty p { max-width: 46ch; color: var(--text-sub); font-size: 14px; line-height: 1.6; }
 .playlists-empty .playlist-create-btn { margin-top: 8px; }
 
+/* Auto playlists (Made for you): generated from the library, never stored. */
+.playlists-auto { margin-bottom: 36px; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+.playlists-auto-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 16px; }
+.playlists-auto-head h3 { color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.playlists-auto-head p { color: var(--text-sub); font-size: 12px; }
+.smart-card .playlist-card-cover { border-color: var(--accent-soft); }
+.smart-card .playlist-card-cover > span { color: var(--accent); background: var(--accent-soft); }
+.pl-smart-badge { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.pl-owner-avatar.smart { color: var(--accent); background: var(--accent-soft); }
+
 /* Detail rows separate playback from editing; all explicit actions have 44px targets. */
 .pl-back { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); margin-bottom: 20px; padding: 8px 0; border: 0; background: transparent; color: var(--text-sub); font-size: 13px; }
 .pl-back:hover { color: var(--text); }

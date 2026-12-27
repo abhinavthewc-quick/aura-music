@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aura Music — Web Search Prototype</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0b0d; --surface:#151518; --surface-2:#1e1e23; --line:#2a2a31; --text:#f4f4f5; --sub:#a1a1aa; --accent:#ff4d4d; --accent-ink:#fff; --ok:#4ade80; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 16px 140px; }
+  h1 { margin: 0 0 4px; font-size: 24px; letter-spacing: -.02em; }
+  .lead { margin: 0 0 20px; color: var(--sub); font-size: 13px; }
+  .search { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; padding: 12px 0; background: linear-gradient(var(--bg) 70%, transparent); }
+  .search input { flex: 1; min-height: 48px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 16px; outline: none; }
+  .search input:focus { border-color: var(--accent); }
+  .search button { min-height: 48px; padding: 10px 18px; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+  .search button.ghost { border: 1px solid var(--line); background: transparent; color: var(--sub); }
+  h2 { margin: 24px 0 10px; font-size: 17px; letter-spacing: -.01em; }
+  h2 small { margin-left: 8px; color: var(--sub); font-size: 12px; font-weight: 400; }
+  .hint { margin: 0 0 10px; color: var(--sub); font-size: 12px; }
+  .badge { display: inline-block; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--sub); font-size: 11px; font-weight: 600; }
+  .badge.yt { border-color: #ff4d4d55; color: #ff7a7a; }
+  .list { display: flex; flex-direction: column; gap: 2px; }
+  .row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+  .row:hover { background: var(--surface); }
+  .row img { flex: 0 0 56px; width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--surface-2); }
+  .row .meta { flex: 1; min-width: 0; }
+  .row .title { overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  .row .sub { margin-top: 3px; color: var(--sub); font-size: 12px; }
+  .row .tag { flex: 0 0 auto; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--sub); font-size: 11px; font-weight: 600; }
+  .row.active { background: var(--surface-2); }
+  .row.active .title { color: var(--accent); }
+  .skeleton { height: 72px; border-radius: 10px; background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 37%, var(--surface) 63%); background-size: 400% 100%; animation: shimmer 1.2s infinite linear; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  .empty { padding: 14px 10px; color: var(--sub); font-size: 13px; }
+  .player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; border-top: 1px solid var(--line); background: rgba(15,15,18,.96); backdrop-filter: blur(10px); }
+  .player-inner { max-width: 880px; margin: 0 auto; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; }
+  .art { position: relative; flex: 0 0 84px; width: 84px; height: 84px; overflow: hidden; border-radius: 10px; background: var(--surface-2); }
+  .art img { width: 100%; height: 100%; object-fit: cover; }
+  .art iframe, .art .frame-host { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .art.video { flex-basis: 150px; width: 150px; height: 84px; }
+  .now { flex: 1; min-width: 0; }
+  .now .eyebrow { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+  .now .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .now .eyebrow .dot.lib { background: var(--ok); }
+  .now .t { overflow: hidden; margin-top: 4px; font-size: 16px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+  .now .a { overflow: hidden; margin-top: 2px; color: var(--sub); font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+  .now .status { margin-top: 4px; color: var(--sub); font-size: 11px; }
+  .player button { flex: 0 0 auto; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .player button:hover { background: var(--surface-2); }
+  .bar { height: 3px; background: var(--surface-2); }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s linear; }
+  .toast-line { margin: 12px 0 0; color: var(--ok); font-size: 12px; min-height: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Aura Music — Web Search Prototype</h1>
+  <p class="lead">Library first. When nothing in the uploaded library matches, the query searches YouTube. Pick a result to play the video inside the player; when the video ends, playback returns to your library songs.</p>
+
+  <div class="search">
+    <input id="q" type="search" autocomplete="off" placeholder="Search songs, artists or films" aria-label="Search songs">
+    <button id="searchWebBtn" type="button" class="ghost">Search YouTube</button>
+  </div>
+
+  <h2>Your library <small id="libCount"></small></h2>
+  <p class="hint">Demo library (no audio files). Library tracks play a short generated tone in this prototype.</p>
+  <div class="list" id="libraryList"></div>
+
+  <section id="webSection" hidden>
+    <h2>From YouTube <small id="webCount"></small> <span class="badge yt">Web</span></h2>
+    <p class="hint" id="webHint">Songs found on the web with title, artist, artwork and duration. Plays the video, then returns to your library.</p>
+    <div class="list" id="webList"></div>
+  </section>
+</div>
+
+<div class="player" aria-live="polite">
+  <div class="bar"><div id="progressBar"></div></div>
+  <div class="player-inner">
+    <div class="art" id="playerArt"><img id="playerImg" alt="" src=""></div>
+    <div class="now">
+      <div class="eyebrow"><span class="dot" id="sourceDot"></span><span id="sourceLabel">Library</span></div>
+      <div class="t" id="playerTitle">Nothing playing</div>
+      <div class="a" id="playerArtist">Search for a song to begin</div>
+      <div class="status" id="playerStatus"></div>
+    </div>
+    <button id="stopBtn" type="button">Stop</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Demo library ---------- */
+  var library = [
+    { id: 'lib-1', title: 'Alpha', artist: 'Aura Test', album: 'Midnight', img: './aura-logo.png', freq: 392 },
+    { id: 'lib-2', title: 'Beta', artist: 'Aura Test', album: 'Midnight', img: './aura-thumbnail.png', freq: 440 },
+    { id: 'lib-3', title: 'Gamma', artist: 'Second Artist', album: 'After Hours', img: './aura-vinyl-logo.png', freq: 523 },
+    { id: 'lib-4', title: 'Delta', artist: 'Second Artist', album: 'After Hours', img: './aura-logo.png', freq: 587 }
+  ];
+  var LIB_TRACK_MS = 6000;
+
+  var state = {
+    query: '',
+    webResults: [],
+    webState: 'idle',      // idle | loading | done | error
+    webToken: 0,
+    webTimer: 0,
+    playing: null,         // { kind: 'library'|'web', song, index }
+    libIndex: 0,
+    tick: 0,
+    audioCtx: null,
+    osc: null,
+    ytPlayer: null,
+    ytReady: false,
+    ytPendingVideo: '',
+    progressTimer: 0,
+    progressStart: 0
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var qInput = $('q'), libraryList = $('libraryList'), libCount = $('libCount');
+  var webSection = $('webSection'), webList = $('webList'), webCount = $('webCount'), webHint = $('webHint');
+  var playerArt = $('playerArt'), playerImg = $('playerImg'), playerTitle = $('playerTitle');
+  var playerArtist = $('playerArtist'), playerStatus = $('playerStatus');
+  var sourceLabel = $('sourceLabel'), sourceDot = $('sourceDot'), progressBar = $('progressBar');
+
+  function escapeText(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function formatSeconds(seconds) {
+    var total = Math.max(0, Math.round(Number(seconds) || 0));
+    var m = Math.floor(total / 60), s = total % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+  function normalize(value) { return String(value || '').toLowerCase().trim(); }
+
+  /* ---------- Library list ---------- */
+  function libraryMatches() {
+    var q = normalize(state.query);
+    if (!q) return library.slice();
+    return library.filter(function (song) {
+      return normalize(song.title + ' ' + song.artist + ' ' + song.album).indexOf(q) !== -1;
+    });
+  }
+
+  function renderLibrary() {
+    var matches = libraryMatches();
+    libCount.textContent = matches.length + ' of ' + library.length + ' songs';
+    if (!matches.length) {
+      libraryList.innerHTML = '<div class="empty">No matches in your library. Results from YouTube are shown below.</div>';
+      return;
+    }
+    libraryList.innerHTML = matches.map(function (song) {
+      var active = state.playing && state.playing.kind === 'library' && state.playing.song.id === song.id;
+      return '<button type="button" class="row' + (active ? ' active' : '') + '" data-lib-id="' + escapeText(song.id) + '">' +
+        '<img src="' + escapeText(song.img) + '" alt="" loading="lazy">' +
+        '<span class="meta"><span class="title">' + escapeText(song.title) + '</span>' +
+        '<span class="sub">' + escapeText(song.artist) + ' · ' + escapeText(song.album) + '</span></span>' +
+        '<span class="tag">Library</span></button>';
+    }).join('');
+  }
+
+  /* ---------- Web results ---------- */
+  function normalizeWebItem(raw) {
+    if (!raw || typeof raw !== 'object' || raw.isShort) return null;
+    var urlMatch = /[?&]v=([A-Za-z0-9_-]{11})/.exec(String(raw.url || ''));
+    var videoId = String(raw.videoId || (urlMatch && urlMatch[1]) || '').slice(0, 11);
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+    return {
+      videoId: videoId,
+      title: String(raw.title || 'YouTube video').trim(),
+      artist: String(raw.artist || raw.uploaderName || raw.channel || 'YouTube').replace(/\s*-\s*Topic$/i, '').trim() || 'YouTube',
+      durationSeconds: Number(raw.durationSeconds != null ? raw.durationSeconds : raw.duration) || 0,
+      thumbnail: String(raw.thumbnail || ('https://i.ytimg.com/vi/' + videoId + '/mqdefault.jpg'))
+    };
+  }
+
+  function renderWeb() {
+    webSection.hidden = state.webState === 'idle' && !state.webResults.length;
+    if (webSection.hidden) return;
+    if (state.webState === 'loading') {
+      webCount.textContent = '';
+      webHint.textContent = 'Searching YouTube for “' + state.query + '”…';
+      webList.innerHTML = '<div class="skeleton" aria-hidden="true"></div><div class="skeleton" aria-hidden="true"></div><div class="skeleton" aria-hidden="true"></div>';
+      return;
+    }
+    if (state.webState === 'error') {
+      webCount.textContent = '';
+      webHint.textContent = 'YouTube could not be reached. Check your connection and try again.';
+      webList.innerHTML = '';
+      return;
+    }
+    webCount.textContent = state.webResults.length + ' result' + (state.webResults.length === 1 ? '' : 's');
+    webHint.textContent = state.webResults.length
+      ? 'Not in your library. Plays the video with title, artist and artwork, then returns to your library.'
+      : 'No videos found for this search.';
+    webList.innerHTML = state.webResults.map(function (result) {
+      var active = state.playing && state.playing.kind === 'web' && state.playing.song.videoId === result.videoId;
+      var dur = result.durationSeconds > 0 ? ' · ' + formatSeconds(result.durationSeconds) : '';
+      return '<button type="button" class="row' + (active ? ' active' : '') + '" data-web-id="' + escapeText(result.videoId) + '">' +
+        '<img src="' + escapeText(result.thumbnail) + '" alt="" loading="lazy">' +
+        '<span class="meta"><span class="title">' + escapeText(result.title) + '</span>' +
+        '<span class="sub">' + escapeText(result.artist) + dur + '</span></span>' +
+        '<span class="tag">YouTube</span></button>';
+    }).join('');
+  }
+
+  function fetchWeb(query) {
+    var token = ++state.webToken;
+    state.webState = 'loading';
+    state.webResults = [];
+    renderWeb();
+    var url = 'https://api.piped.private.coffee/search?q=' + encodeURIComponent(query) + '&filter=videos';
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then(function (data) {
+        if (token !== state.webToken) return;
+        var items = Array.isArray(data && data.items) ? data.items : Array.isArray(data && data.results) ? data.results : [];
+        state.webResults = items.map(normalizeWebItem).filter(Boolean);
+        state.webState = 'done';
+        renderWeb();
+      })
+      .catch(function () {
+        if (token !== state.webToken) return;
+        state.webState = 'error';
+        renderWeb();
+      });
+  }
+
+  function scheduleWebSearch() {
+    clearTimeout(state.webTimer);
+    var q = state.query;
+    if (q.length < 2) {
+      state.webToken++;
+      state.webResults = [];
+      state.webState = 'idle';
+      renderWeb();
+      return;
+    }
+    /* Library matches exist: stay in the library. Forcing "Search YouTube" is
+       handled by the button. */
+    if (libraryMatches().length > 0 && !state.forceWeb) return;
+    state.webState = 'loading';
+    webSection.hidden = false;
+    renderWeb();
+    state.webTimer = setTimeout(function () { state.forceWeb = false; fetchWeb(q); }, 450);
+  }
+
+  /* ---------- Library playback (generated tone, no audio files) ---------- */
+  function stopLibraryAudio() {
+    clearInterval(state.tick);
+    state.tick = 0;
+    if (state.osc) { try { state.osc.stop(); } catch (e) {} state.osc = null; }
+    progressBar.style.width = '0%';
+  }
+
+  function playLibrary(song) {
+    stopWebPlayer();
+    stopLibraryAudio();
+    var index = library.indexOf(song);
+    state.libIndex = index;
+    state.playing = { kind: 'library', song: song, index: index };
+    playerArt.classList.remove('video');
+    playerArt.innerHTML = '';
+    playerArt.appendChild(playerImg);
+    playerImg.hidden = false;
+    playerImg.src = song.img;
+    sourceDot.className = 'dot lib';
+    sourceLabel.textContent = 'Library';
+    playerTitle.textContent = song.title;
+    playerArtist.textContent = song.artist;
+    playerStatus.textContent = 'Playing from your library';
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      state.audioCtx = state.audioCtx || new AudioCtx();
+      if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+      var osc = state.audioCtx.createOscillator();
+      var gain = state.audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = song.freq;
+      gain.gain.value = 0.04;
+      osc.connect(gain); gain.connect(state.audioCtx.destination);
+      osc.start();
+      state.osc = osc;
+    } catch (e) { /* audio unavailable: the timer still demonstrates the flow */ }
+    var started = Date.now();
+    state.tick = setInterval(function () {
+      var ratio = Math.min(1, (Date.now() - started) / LIB_TRACK_MS);
+      progressBar.style.width = (ratio * 100).toFixed(1) + '%';
+      if (ratio >= 1) {
+        var next = library[(state.libIndex + 1) % library.length];
+        playLibrary(next);
+      }
+    }, 100);
+    renderLibrary();
+  }
+
+  /* ---------- YouTube playback inside the prototype player ---------- */
+  function stopWebPlayer() {
+    clearInterval(state.progressTimer);
+    state.progressTimer = 0;
+    if (state.ytPlayer && state.ytReady) {
+      try { state.ytPlayer.stopVideo(); } catch (e) {}
+    }
+    state.ytReady = false;
+    state.ytPendingVideo = '';
+    playerArt.classList.remove('video');
+    playerArt.innerHTML = '';
+    playerArt.appendChild(playerImg);
+    playerImg.hidden = false;
+    progressBar.style.width = '0%';
+  }
+
+  function loadYouTubeApi(callback) {
+    if (window.YT && window.YT.Player) { callback(); return; }
+    var existing = document.getElementById('yt-iframe-api');
+    if (!existing) {
+      var prev = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () { if (typeof prev === 'function') prev(); callback(); };
+      var script = document.createElement('script');
+      script.id = 'yt-iframe-api';
+      script.src = 'https://www.youtube.com/iframe_api';
+      script.async = true;
+      document.head.appendChild(script);
+    } else {
+      var wait = setInterval(function () {
+        if (window.YT && window.YT.Player) { clearInterval(wait); callback(); }
+      }, 150);
+    }
+  }
+
+  function returnToLibraryAfterWeb(song) {
+    playerStatus.textContent = 'Video ended — back to your library';
+    var next = library[state.libIndex % library.length] || library[0];
+    if (next) playLibrary(next);
+    else { state.playing = null; renderLibrary(); renderWeb(); }
+  }
+
+  function playWeb(result) {
+    stopLibraryAudio();
+    stopWebPlayer();
+    state.playing = { kind: 'web', song: result };
+    playerArt.classList.add('video');
+    playerImg.hidden = true;
+    playerArt.innerHTML = '<div class="frame-host" id="ytFrameHost"></div>';
+    sourceDot.className = 'dot';
+    sourceLabel.textContent = 'YouTube · Web result';
+    playerTitle.textContent = result.title;
+    playerArtist.textContent = result.artist + (result.durationSeconds > 0 ? ' · ' + formatSeconds(result.durationSeconds) : '');
+    playerStatus.textContent = 'Loading video…';
+    renderLibrary();
+    renderWeb();
+
+    loadYouTubeApi(function () {
+      if (!state.playing || state.playing.kind !== 'web' || state.playing.song.videoId !== result.videoId) return;
+      state.ytReady = false;
+      state.ytPlayer = new window.YT.Player('ytFrameHost', {
+        videoId: result.videoId,
+        width: '100%',
+        height: '100%',
+        playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 1 },
+        events: {
+          onReady: function (event) {
+            state.ytReady = true;
+            playerStatus.textContent = 'Playing from YouTube';
+            try { event.target.playVideo(); } catch (e) {}
+          },
+          onStateChange: function (event) {
+            if (!state.playing || state.playing.kind !== 'web' || state.playing.song.videoId !== result.videoId) return;
+            if (event.data === window.YT.PlayerState.PLAYING) {
+              playerStatus.textContent = 'Playing from YouTube';
+              startWebProgress();
+            } else if (event.data === window.YT.PlayerState.PAUSED) {
+              playerStatus.textContent = 'Paused';
+              clearInterval(state.progressTimer);
+            } else if (event.data === window.YT.PlayerState.ENDED) {
+              returnToLibraryAfterWeb(result);
+            }
+          },
+          onError: function () {
+            playerStatus.textContent = 'This video cannot be embedded. Try another result.';
+          }
+        }
+      });
+    });
+  }
+
+  function startWebProgress() {
+    clearInterval(state.progressTimer);
+    var song = state.playing && state.playing.song;
+    if (!song || !state.ytPlayer) return;
+    var total = song.durationSeconds || 0;
+    state.progressTimer = setInterval(function () {
+      if (!state.playing || state.playing.kind !== 'web') { clearInterval(state.progressTimer); return; }
+      try {
+        var current = state.ytPlayer.getCurrentTime ? state.ytPlayer.getCurrentTime() : 0;
+        var duration = state.ytPlayer.getDuration ? state.ytPlayer.getDuration() : 0;
+        var span = duration || total;
+        if (span > 0) progressBar.style.width = (Math.min(1, current / span) * 100).toFixed(1) + '%';
+      } catch (e) {}
+    }, 250);
+  }
+
+  /* ---------- Wiring ---------- */
+  qInput.addEventListener('input', function () {
+    state.query = qInput.value;
+    state.forceWeb = false;
+    renderLibrary();
+    scheduleWebSearch();
+  });
+
+  qInput.addEventListener('keydown', function (event) {
+    if (event.key !== 'Enter') return;
+    clearTimeout(state.webTimer);
+    state.query = qInput.value.trim();
+    if (state.query.length < 2) return;
+    fetchWeb(state.query);
+  });
+
+  $('searchWebBtn').addEventListener('click', function () {
+    state.query = qInput.value.trim();
+    if (state.query.length < 2) return;
+    state.forceWeb = true;
+    clearTimeout(state.webTimer);
+    fetchWeb(state.query);
+  });
+
+  libraryList.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-lib-id]');
+    if (!button) return;
+    var song = library.find(function (item) { return item.id === button.dataset.libId; });
+    if (song) playLibrary(song);
+  });
+
+  webList.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-web-id]');
+    if (!button) return;
+    var result = state.webResults.find(function (item) { return item.videoId === button.dataset.webId; });
+    if (result) playWeb(result);
+  });
+
+  $('stopBtn').addEventListener('click', function () {
+    stopLibraryAudio();
+    stopWebPlayer();
+    state.playing = null;
+    sourceDot.className = 'dot';
+    sourceLabel.textContent = 'Library';
+    playerTitle.textContent = 'Nothing playing';
+    playerArtist.textContent = 'Search for a song to begin';
+    playerStatus.textContent = '';
+    renderLibrary();
+    renderWeb();
+  });
+
+  /* Start on the library list. */
+  renderLibrary();
+})();
+</script>
+</body>
+</html>

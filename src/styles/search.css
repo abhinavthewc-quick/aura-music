@@ -45,5 +45,28 @@ body.light-theme .browse-tile.active { background: rgba(0,0,0,.12); }
 #tabHome.search-open #ytmMoodChips,
 #tabHome.search-open #homeMainView,
 #tabHome.search-open #homeArtistsView,
-#tabHome.search-open #homeArtistDetailView { display: none !important; }
+#tabHome.search-open #homeArtistDetailView,
+#tabHome.search-open #homeAlbumDetailView,
+#tabHome.search-open #homeCollectionView { display: none !important; }
+
+/* Artist results: a small card row above the song results. */
+.search-artists { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.search-artist-result { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 72px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text); text-align: left; }
+.search-artist-result:hover { border-color: var(--accent); }
+.search-artist-result img { display: block; flex: 0 0 52px; width: 52px; height: 52px; border-radius: 50%; background: var(--surface-2); object-fit: cover; }
+.search-artist-meta { flex: 1; min-width: 0; }
+.search-artist-name { display: flex; align-items: center; gap: 6px; overflow: hidden; color: var(--text); font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.search-artist-name i { color: var(--text-sub); font-size: 13px; }
+.search-artist-sub { display: block; margin-top: 3px; color: var(--text-sub); font-size: 12px; }
+.search-artist-result > i { flex: 0 0 auto; color: var(--text-sub); font-size: 13px; }
+
+/* Web results: songs found on YouTube that are not in the library. */
+.web-search { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.web-search-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
+.web-search-head .srch-section { margin-bottom: 0; }
+.web-search-loading { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.web-result-item { padding: 0 12px 0 0; }
+.web-result-item .song-info { min-height: var(--tap); padding: 10px 0 10px 12px; cursor: pointer; }
+.web-result-badge { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--text-sub); font-size: 11px; font-weight: 600; }
+.web-result-item:hover .web-result-badge { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 600px) { .browse-grid { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; } .browse-tile { flex: 0 0 auto; } }

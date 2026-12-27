@@ -25,10 +25,8 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-player-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; min-height: var(--tap); color: var(--text-sub); }
 .full-player-header > [role="button"], .full-player-header > button { display: grid; place-items: center; flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 18px; cursor: pointer; }
 .full-player-header > [role="button"]:hover, .full-player-header > button:hover { background: var(--hover); color: var(--text); }
-/* The track title lives under the artwork; the header keeps only the two
-   controls. The node stays in the DOM because the player and the marquee
-   write to it. */
-#fullHeaderTitle { display: none; }
+.full-header-now-playing-label { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--text-sub); font-size: 12px; font-weight: 600; letter-spacing: .2em; line-height: 1; text-align: center; text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; }
+#fullHeaderMenuBtn i { color: var(--text); font-size: 20px; transform: rotate(90deg); }
 .full-player-art { position: relative; width: min(100%, 48vh, 420px); aspect-ratio: 1; flex: 0 0 auto; overflow: hidden; margin: 16px auto 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-art), 0 28px 110px -24px var(--art-shadow, rgba(0, 0, 0, .45)); cursor: pointer; transform: scale(1); transition: transform 380ms var(--ease-spring); }
 .full-player-overlay.art-paused .full-player-art:not(.youtube-mode) { transform: scale(.9); }
 .full-player-art img { display: block; width: 100%; height: 100%; object-fit: cover; }

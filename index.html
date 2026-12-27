@@ -445,9 +445,14 @@ try {
             <button type="button" class="browse-tile cat-recent" data-filter="recent"><i class="fa-solid fa-clock-rotate-left"></i>Recently played</button>
             <button type="button" class="browse-tile cat-local" data-filter="local"><i class="fa-solid fa-file-audio"></i>Local files</button>
           </div>
+          <div class="search-artists" id="searchArtistsList" hidden></div>
           <div class="search-results-head"><p class="srch-section" id="searchResultsLabel">All tracks</p><button id="importLocalAudioBtn" class="playlist-secondary-btn" type="button" onclick="importLocalAudio()" hidden>Add local audio</button></div>
           <div class="song-list" id="searchResultsList"></div>
           <button type="button" class="home-search-more" id="searchMoreBtn" hidden>Show more</button>
+          <div class="web-search" id="webSearchSection" hidden>
+            <div class="web-search-head"><p class="srch-section" id="webSearchLabel">From YouTube</p><span class="srch-hint" id="webSearchStatus"></span></div>
+            <div class="song-list" id="webResultsList"></div>
+          </div>
         </div>
       </section>
 
@@ -456,8 +461,8 @@ try {
         <button type="button" class="ytm-chip active" data-mood="all" id="homeAllChip">All</button>
         <button type="button" class="ytm-chip" data-destination="albums" id="homeAlbumsChip">Albums</button>
         <button type="button" class="ytm-chip" data-mood="artists" id="homeArtistsChip">Artists</button>
-        <button type="button" class="ytm-chip" data-mood="favorites">Favorites</button>
-        <button type="button" class="ytm-chip" data-mood="recent">Recent</button>
+        <button type="button" class="ytm-chip" data-destination="favorites" id="homeFavoritesChip">Favorites</button>
+        <button type="button" class="ytm-chip" data-destination="recent" id="homeRecentChip">Recent</button>
       </nav>
 
 
@@ -516,6 +521,7 @@ try {
             <h2 class="ytm-section-title">Quick picks</h2>
           </div>
           <div class="ytm-head-actions">
+            <button type="button" class="ytm-play-all-btn" id="quickRefreshBtn" title="Refresh quick picks" aria-label="Refresh quick picks"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Refresh</button>
             <button type="button" class="ytm-play-all-btn" id="quickPicksPlayAllBtn" onclick="shuffleAll()"><i class="fa-solid fa-play" style="font-size:11px;margin-right:6px"></i>Play all</button>
             <button type="button" class="ytm-nav-chevron" id="quickPrevBtn" title="Previous page" aria-label="Previous"><i class="fa-solid fa-chevron-left"></i></button>
             <button type="button" class="ytm-nav-chevron" id="quickNextBtn" title="Next page" aria-label="Next"><i class="fa-solid fa-chevron-right"></i></button>
@@ -681,6 +687,7 @@ try {
         <div class="ytm-section-head" style="margin-top:8px">
           <h2 class="ytm-section-title">From your library</h2>
           <div class="ytm-head-actions">
+            <button type="button" class="ytm-play-all-btn" id="libraryPreviewRefreshBtn" onclick="refreshLibraryPreview()" title="Refresh songs from your library" aria-label="Refresh songs from your library"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Refresh</button>
             <button type="button" class="ytm-nav-chevron" data-open-library-tracks title="Open the full library" aria-label="Open the full library"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
           </div>
         </div>
@@ -706,6 +713,9 @@ try {
 
       <!-- View 4: Album Songs Drill-Down View -->
       <section class="album-detail-page" id="homeAlbumDetailView" style="display:none"></section>
+
+      <!-- View 5: Home collection pages (Favorites / Recently played) -->
+      <section class="home-collection-page" id="homeCollectionView" style="display:none"></section>
     </div>
 
     <div class="tab-content" id="tabLibrary">
@@ -753,15 +763,7 @@ try {
     </div>
 
     <div class="tab-content" id="tabRadio">
-      <div class="radio-tea-hero" id="radioTeaHero">
-        <img class="radio-tea-hero-img" id="radioTeaHeroImg" alt="" width="800" height="450" loading="lazy" decoding="async" src="./src/assets/radio-hero.jpg">
-        <div class="radio-tea-hero-fade"></div>
-        <div class="radio-live-badge"><span class="radio-live-dot"></span><span id="radioLiveText">Live</span></div>
-        <div class="radio-tea-hero-content">
-          <h2>Radio</h2>
-          <p class="radio-tea-sub">Warm cups, Kerala evenings and a gentle stream from somewhere just around the corner. Find a station, then shape the room around it.</p>
-        </div>
-      </div>
+      <h2 class="radio-page-heading">Radio</h2>
 
       <div class="radio-segment-row">
         <button class="radio-segment-btn active" id="radioSegStations" type="button" onclick="setRadioSegment('stations')"><i class="fa-solid fa-tower-broadcast"></i> Stations</button>
@@ -874,7 +876,7 @@ try {
     <div class="fp-bg" aria-hidden="true"><div class="fp-bg-layer" id="fpBgA"></div><div class="fp-bg-layer" id="fpBgB"></div></div>
     <div class="full-player-header">
       <button class="full-header-control" id="closeFullPlayerBtn" type="button" aria-label="Close player"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
-      <span id="fullHeaderTitle" class="full-header-title">Track</span>
+      <span class="full-header-now-playing-label">NOW PLAYING</span>
       <button class="full-header-control" id="fullHeaderMenuBtn" type="button" aria-label="More track options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
     </div>
     <div class="full-player-art" id="fullPlayerArt">

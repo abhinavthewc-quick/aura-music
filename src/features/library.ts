@@ -293,7 +293,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
         state.audio.pause(); state.audio.removeAttribute('src'); state.audio.load();
         stopAuraYouTube(); state.isPlaying=false; state.activeTrack=null; state.currentIndex=-1;
         resetFullPlayerArtToImage('');
-        for (const title of ['currentTitle','fullTitle','fullHeaderTitle']) { $(title).textContent='Select track'; $(title).dataset.rawTitle='Select track'; }
+        for (const title of ['currentTitle','fullTitle']) { $(title).textContent='Select track'; $(title).dataset.rawTitle='Select track'; }
         $('currentArtist').textContent=$('fullArtist').textContent=''; $('currentImg').src='';
         $('fullPlayerOverlay').classList.remove('active'); updatePlayState();
       }
@@ -327,7 +327,6 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
         $('fullLikeBtn').setAttribute('aria-pressed', song.favorite ? 'true' : 'false');
         $('fullLikeBtn').innerHTML=`<i class="fa-${song.favorite?'solid':'regular'} fa-heart"></i>`;
       }
-      toast(song.favorite ? 'Saved to Liked Songs' : 'Removed from Liked Songs', song.favorite ? 'heart' : 'heart-crack');
       /* Patch the hearts that are already on screen instead of repainting the
          home preview, the rails and the library list for one boolean. */
       document.querySelectorAll<HTMLElement>('[data-like-song-id]').forEach((button) => {
@@ -373,6 +372,14 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
         </div></div>`;
     }
 
+    /* "From your library" can be re-rolled like Quick picks and Picked for
+       you. Each refresh bumps the seed so the preview offers other tracks. */
+    let libraryPreviewSeed = 0;
+    export function refreshLibraryPreview(){
+      libraryPreviewSeed += 1;
+      renderSongs(state.songs);
+    }
+
     export function renderSongs(list){
       const c=$('songList'); if(!c) return;
       if(!list.length){
@@ -407,15 +414,20 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
          never list the same twelve tracks. The hash keeps flips of favourite,
          playback or catalogue refresh from reshuffling the cards under the
          user's cursor. */
+      const library = sorted.filter(song => !song.isWebResult);
       const quickIds = quickPicksIds();
-      const others = sorted.filter(song => !quickIds.has(String(song.id)));
+      const others = library.filter(song => !quickIds.has(String(song.id)));
       const hashId = (id: unknown) => {
         const value = String(id);
         let hash = 2166136261;
         for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
         return hash >>> 0;
       };
-      const pool = others.length ? [...others].sort((a, b) => hashId(a.id) - hashId(b.id)) : sorted;
+      const seedKey = libraryPreviewSeed ? `:${libraryPreviewSeed}` : '';
+      const base = others.length ? others : library;
+      const pool = libraryPreviewSeed
+        ? [...base].sort((a, b) => hashId(String(a.id) + seedKey) - hashId(String(b.id) + seedKey))
+        : (others.length ? [...others].sort((a, b) => hashId(a.id) - hashId(b.id)) : sorted);
       const preview = pool.slice(0, PREVIEW_LIMIT);
       c.innerHTML = preview.map(s => songItemHTML(s, indexById.get(String(s.id)))).join('');
     }

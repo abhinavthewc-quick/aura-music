@@ -1,7 +1,7 @@
 import { auraMasterCtx, effectCtx, ensureMusicOutput } from './ambience';
 import { fmt, toast } from '../core/dom';
 import { addToRecent, renderSongs, updateLibCount, updateLibNowPlaying } from './library';
-import { closeUpNext, playNext, playPrevious, renderUpNext } from './queue';
+import { closeUpNext, playLibraryAfterWeb, playNext, playPrevious, renderUpNext } from './queue';
 import { currentRadioStation, escapeHtml, radioAudio, resumeRadioAfterForeground, setupRadioMediaSession, stopRadio } from './radio';
 import { auraSettings } from './settings';
 import { roomModeActive } from '../rooms/roomFlag';
@@ -354,7 +354,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       auraYTTitle = ytTitle;
       let idx = selectedSong ? state.songs.indexOf(selectedSong) : state.songs.findIndex((song) => song.isYouTube && String(song.videoId) === String(videoId));
       if (idx < 0) {
-        const temporary = {id:`youtube-${videoId}`,title:ytTitle,artist:ytArtist,img:auraYTPoster,url:'',favorite:!!liked,isLocal:false,missing:false,isYouTube:true,videoId:String(videoId)};
+        const temporary = {id:`youtube-${videoId}`,title:ytTitle,artist:ytArtist,img:auraYTPoster,url:'',favorite:!!liked,isLocal:false,missing:false,isYouTube:true,videoId:String(videoId),isWebResult:!!selectedSong?.isWebResult,duration:selectedSong?.duration || 0};
         state.songs.push(temporary);
         idx = state.songs.length - 1;
       }
@@ -368,9 +368,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       $('currentTitle').textContent=ytTitle;
       $('currentArtist').textContent=ytArtist;
       $('fullTitle').textContent=ytTitle;
-      $('fullArtist').textContent=ytArtist;
-      $('fullHeaderTitle').textContent=ytTitle;
-      $('fullLikeBtn').className=`like-btn ${state.songs[idx].favorite?'active':''}`;
+      $('fullArtist').textContent=ytArtist;      $('fullLikeBtn').className=`like-btn ${state.songs[idx].favorite?'active':''}`;
       $('fullLikeBtn').innerHTML=`<i class="fa-${state.songs[idx].favorite?'solid':'regular'} fa-heart"></i>`;
       applyDynamicPlayerColor(auraYTPoster);
       $('miniPlayer').classList.add('active');
@@ -434,7 +432,11 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
                 auraYTDesiredPlaying=false;
                 state.isPlaying=false;
                 updatePlayState();
-                if (!roomModeActive() && (auraSettings.autoplayNext || state.repeatMode === 'one')) {
+                if (roomModeActive()) return;
+                /* A song found on the web is only a visit: when it ends the
+                   library takes over again. */
+                if (state.songs[state.currentIndex]?.isWebResult) { playLibraryAfterWeb(); return; }
+                if (auraSettings.autoplayNext || state.repeatMode === 'one') {
                   playNext(false, 'ended');
                 }
               }
@@ -730,7 +732,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     export function refreshTrackMetadata(song: any): void {
       if (!song) return;
       state.activeTrack = song;
-      for (const id of ['currentTitle','fullTitle','fullHeaderTitle']) {
+      for (const id of ['currentTitle','fullTitle']) {
         const title = $(id);
         if (title) { title.textContent = song.title || 'Untitled'; title.dataset.rawTitle = song.title || 'Untitled'; }
       }
@@ -863,6 +865,13 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       $('playPauseBtn')?.setAttribute('aria-label', label);
       // Apple-Music artwork pulse: springs between scale(1) and scale(.8)
       $('fullPlayerOverlay').classList.toggle('art-paused', !state.isPlaying);
+      const titleEl = $('fullTitle') as HTMLElement | null;
+      const artistEl = $('fullArtist') as HTMLElement | null;
+      const track = state.activeTrack;
+      const title = track ? ((track as any).title || '') : '';
+      const artist = track ? ((track as any).artist || '') : '';
+      if (titleEl) titleEl.textContent = title || 'Now Playing';
+      if (artistEl) artistEl.textContent = artist || 'Artist';
       window.dispatchEvent(new Event('aura:playback-changed'));
     }
 
