@@ -59,6 +59,11 @@ body.light-theme .browse-tile.active { background: rgba(0,0,0,.12); }
 .search-artist-name i { color: var(--text-sub); font-size: 13px; }
 .search-artist-sub { display: block; margin-top: 3px; color: var(--text-sub); font-size: 12px; }
 .search-artist-result > i { flex: 0 0 auto; color: var(--text-sub); font-size: 13px; }
+/* Playlist matches sit above the songs, with a square cover. */
+.search-playlists { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; }
+.search-playlists[hidden] { display: none; }
+.search-playlist-result img { border-radius: 10px; }
+.search-playlist-cover { display: grid; place-items: center; flex: 0 0 52px; width: 52px; height: 52px; border-radius: 10px; background: var(--surface-3); color: var(--text-sub); font-size: 20px; }
 
 /* Web results: songs found on YouTube that are not in the library. */
 .web-search { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }

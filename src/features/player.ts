@@ -12,7 +12,7 @@ import { getAudioStreamUrl, hfFileUrl } from '../core/catalog';
 import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
 import { ParallelAudioDeck, type VersionLoudness, type VersionSources } from '../core/parallel-audio-deck';
 import { canHover, preloadTrack, warmAllowed, warmSong } from '../core/audio-prefetch';
-import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics } from './lyrics';
+import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics, isInlineLyricsEnabled, setInlineLyricsEnabled, toggleInlineLyrics } from './lyrics';
 import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
 /* ===== 2955-2994 ===== */
     export const dynamicColorCache = {};
@@ -415,7 +415,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       updatePlayState();
       setupMainMediaSession();
       updateMainMediaSession();
-      if (lyricsPanelOpen() || isPlayerOverlayOpen()) {
+      if (lyricsPanelOpen() || (isPlayerOverlayOpen() && isInlineLyricsEnabled())) {
         prepareLyricsForNewSong(ytTitle, ytArtist, videoId);
         void fetchLyricsForTrack(ytTitle, ytArtist, state.songs[idx].duration, videoId).then((lyrics) => {
           if (isCurrent()) renderLyrics(lyrics);
@@ -431,7 +431,9 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
         auraYTPlayer=new YT.Player('auraYTFrameHost',{
           videoId:auraYTVideoId,
           width:'100%',height:'100%',
-          playerVars:{autoplay:0,playsinline:1,rel:0,controls:1,enablejsapi:1,origin:(location.protocol==='http:'||location.protocol==='https:')?location.origin:undefined},
+          /* Aura owns playback: the iframe shows the video only, with no
+             YouTube controls, so play/pause and the timeline live in Aura. */
+          playerVars:{autoplay:0,playsinline:1,rel:0,controls:0,disablekb:1,fs:0,iv_load_policy:3,modestbranding:1,enablejsapi:1,origin:(location.protocol==='http:'||location.protocol==='https:')?location.origin:undefined},
           events:{
             onReady:()=>{
               if (!isCurrent()) return;
@@ -808,7 +810,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       resetApi?.reset?.(false);
       applyDynamicPlayerColor(song.img);
       setupMainMediaSession();
-      if (lyricsPanelOpen() || isPlayerOverlayOpen()) {
+      if (lyricsPanelOpen() || (isPlayerOverlayOpen() && isInlineLyricsEnabled())) {
         prepareLyricsForNewSong(song.title,song.artist,song.videoId);
         void fetchLyricsForTrack(song.title,song.artist,song.duration,song.videoId).then((lyrics) => {
           if (generation === audioLoadGeneration) renderLyrics(lyrics);
@@ -829,7 +831,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
     /* Load lyrics for the large player's image area when the player opens.
        The same lyrics also feed the side sheet; only one fetch runs per track. */
     export function refreshPlayerLyrics(): void{
-      if (!isPlayerOverlayOpen()) return;
+      if (!isPlayerOverlayOpen() || !isInlineLyricsEnabled()) return;
       const cur = getCurrentActiveTrack();
       if (!cur) return;
       const key = getTrackKey(cur.title, cur.artist);
@@ -1156,6 +1158,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
     // which made the song stop unexpectedly. Hiding the overlay is enough:
     // the YouTube IFrame remains alive and keeps playing underneath it.
     $('closeFullPlayerBtn').onclick=()=>{
+      setLyricsFullScreen(false);
       $('fullPlayerOverlay').classList.remove('active');
       setSoundModeOpen(false);
       closeUpNext();
@@ -1213,7 +1216,8 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       for (const name of ['lyrics','related','queue'] as const) {
         const capitalized = name.charAt(0).toUpperCase() + name.slice(1);
         const panel = $(`ytm${capitalized}Panel`);
-        if (panel) panel.hidden = name !== tab;
+        /* The lyrics sheet is gone: lyrics show in the image area only. */
+        if (panel) panel.hidden = name !== tab || name === 'lyrics';
         for (const id of [`ytmTab${capitalized}Btn`,`playerTab${capitalized}Btn`]) {
           const button = $(id);
           button?.classList.toggle('active',name === tab);
@@ -1336,8 +1340,52 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       container.innerHTML = html;
     }
 
+    /* Lyrics live in the image area of the large player. Full-screen lyrics
+       keeps only the cover, the song title, the duration bar and the lyrics;
+       on desktop the side sheet hides and the Edit button holds the old
+       lyrics controls (size, alignment, Romanization, translation, offset). */
+    let lyricsFullScreen = false;
+    function setLyricsEditOpen(open: boolean): void {
+      const panel = $('lyricsEditPanel'), button = $('fullLyricsEditBtn');
+      if (panel) panel.hidden = !open;
+      button?.setAttribute('aria-expanded', String(open));
+    }
+    export function setLyricsFullScreen(on: boolean): void {
+      lyricsFullScreen = on;
+      $('fullPlayerOverlay')?.classList.toggle('lyrics-full', on);
+      const button = $('fullLyricsModeBtn');
+      button?.setAttribute('aria-pressed', String(on));
+      button?.setAttribute('aria-label', on ? 'Exit full-screen lyrics' : 'Full-screen lyrics');
+      const icon = button?.querySelector('i');
+      /* The pruned icon set has no compress glyph; the expand arrows turn
+         inward through CSS when full-screen lyrics are on. */
+      if (icon) icon.className = 'fa-solid fa-expand';
+      setLyricsEditOpen(false);
+      if (on && !isInlineLyricsEnabled()) setInlineLyricsEnabled(true);
+    }
+    export function togglePlayerLyrics(): void {
+      toggleInlineLyrics();
+      if (!isInlineLyricsEnabled() && lyricsFullScreen) setLyricsFullScreen(false);
+    }
+    $('fullLyricsModeBtn')?.addEventListener('click', () => setLyricsFullScreen(!lyricsFullScreen));
+    $('fullLyricsEditBtn')?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setLyricsEditOpen(!!$('lyricsEditPanel')?.hidden);
+    });
+    document.addEventListener('click', (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (target.closest('#lyricsEditPanel, #fullLyricsEditBtn')) return;
+      if (!$('lyricsEditPanel')?.hidden) setLyricsEditOpen(false);
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && lyricsFullScreen) setLyricsFullScreen(false);
+    });
+
     if (typeof window !== 'undefined') {
       (window as any).switchRightPanelTab = switchRightPanelTab;
       (window as any).openPlayerSheet = openPlayerSheet;
       (window as any).closePlayerSheet = closePlayerSheet;
+      (window as any).togglePlayerLyrics = togglePlayerLyrics;
+      (window as any).setLyricsFullScreen = setLyricsFullScreen;
     }
