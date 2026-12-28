@@ -1218,6 +1218,8 @@ function renderInlineLyrics(lyrics: ParsedLyrics | null, loading = false): void 
   const viewport = inlineLyricsNode('inlineLyricsViewport');
   if (!source || !track || !viewport) return;
   inlineActiveIdx = -1;
+  track.classList.remove('align-left', 'align-center');
+  track.classList.add(`align-${alignMode}`);
   viewport.classList.remove('unsynced');
   viewport.scrollTop = 0;
   track.style.transition = 'none';
@@ -1414,6 +1416,11 @@ export function toggleLyricsAlign() {
   if (scrollEl) {
     scrollEl.classList.remove('align-left', 'align-center');
     scrollEl.classList.add(`align-${alignMode}`);
+  }
+  const inlineTrack = inlineLyricsNode('inlineLyricsTrack');
+  if (inlineTrack) {
+    inlineTrack.classList.remove('align-left', 'align-center');
+    inlineTrack.classList.add(`align-${alignMode}`);
   }
 }
 
