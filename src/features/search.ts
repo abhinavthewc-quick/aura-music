@@ -1,6 +1,7 @@
 import { stateHTML } from '../core/dom';
 import { DEFAULT_COVER } from '../core/catalog';
 import { getArtistGroups, songItemHTML } from './library';
+import { searchPlaylists } from './playlists';
 import { goTab } from '../ui/nav';
 import { $, state } from '../core/state';
 
@@ -51,6 +52,22 @@ function renderArtistMatches(query: string): void {
   host.innerHTML = artists.map((group: any) => `<button type="button" class="search-artist-result" data-search-artist="${escapeAttr(group.name)}" aria-label="Open artist ${escapeAttr(group.name)}">
     <img src="${escapeAttr(group.cover || DEFAULT_COVER)}" alt="" loading="lazy" decoding="async">
     <span class="search-artist-meta"><span class="search-artist-name">${escapeHtmlText(group.name)} <i class="fa-solid fa-circle-check" aria-hidden="true"></i></span><span class="search-artist-sub">Artist · ${group.songs.length} song${group.songs.length === 1 ? '' : 's'}</span></span>
+    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+  </button>`).join('');
+}
+
+/* ---------- Playlist matches ----------
+   Searching "romantic playlist" should find the playlist that already holds
+   those songs, not only the tracks. */
+function renderPlaylistMatches(query: string): void {
+  const host = $('searchPlaylistsList');
+  if (!host) return;
+  const hits = query.length >= 2 ? searchPlaylists(query, 4) : [];
+  if (!hits.length) { host.hidden = true; host.innerHTML = ''; return; }
+  host.hidden = false;
+  host.innerHTML = hits.map((hit) => `<button type="button" class="search-artist-result search-playlist-result" data-search-playlist="${escapeAttr(hit.id)}" aria-label="Open playlist ${escapeAttr(hit.title)}">
+    ${hit.cover ? `<img src="${escapeAttr(hit.cover)}" alt="" loading="lazy" decoding="async">` : '<span class="search-playlist-cover" aria-hidden="true"><i class="fa-solid fa-bars-staggered"></i></span>'}
+    <span class="search-artist-meta"><span class="search-artist-name">${escapeHtmlText(hit.title)}</span><span class="search-artist-sub">Playlist · ${escapeHtmlText(hit.subtitle)}</span></span>
     <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
   </button>`).join('');
 }
@@ -110,7 +127,17 @@ function positionWebSearchSection(): void {
   const panel = $('homeSearchResults');
   const web = $('webSearchSection');
   if (!panel || !web) return;
-  if (!state.songs.length) {
+  const input = $('searchTabInput') as HTMLInputElement | null;
+  const noMatches = Boolean(normalized(input?.value)) && currentResults.length === 0;
+  /* No library match: the YouTube results take the top of the panel instead
+     of a "no matches" notice. Playlist matches stay above them, because a
+     playlist is usually what the listener wanted. */
+  if (!state.songs.length || noMatches) {
+    const playlists = $('searchPlaylistsList');
+    if (playlists && playlists.parentElement === panel) {
+      if (web.previousElementSibling !== playlists) playlists.after(web);
+      return;
+    }
     if (panel.firstElementChild !== web) panel.insertBefore(web, panel.firstElementChild);
     return;
   }
@@ -294,14 +321,13 @@ function renderResults(): void {
       host.innerHTML = typing
         ? ''
         : stateHTML('noresults', 'Search YouTube', 'Type a song or artist name to find videos on YouTube.');
+    } else if (typing) {
+      /* The YouTube results above stand in for the empty list. */
+      host.innerHTML = '';
+    } else if (state.catalogLoading) {
+      host.innerHTML = stateHTML('noresults', 'Still loading your library…', 'Results appear as soon as the catalogue finishes loading.');
     } else {
-      host.innerHTML = state.catalogLoading
-        ? stateHTML('noresults', 'Still loading your library…', 'Results appear as soon as the catalogue finishes loading.')
-        : stateHTML(
-          'noresults',
-          'No matches in your library',
-          'Try a title, artist, album, or film already available in Aura Music — or pick a YouTube result below.',
-        );
+      host.innerHTML = '';
     }
     renderedCount = 0;
     updateMoreButton();
@@ -340,7 +366,7 @@ export function applySearch(): void {
       : categoryLabels[searchCategory];
   }
   const resultsHead = label?.parentElement;
-  if (resultsHead) resultsHead.hidden = libraryEmpty && Boolean(query);
+  if (resultsHead) resultsHead.hidden = (libraryEmpty || currentResults.length === 0) && Boolean(query);
   const browse = $('browseGrid');
   if (browse) browse.hidden = libraryEmpty && Boolean(query);
 
@@ -348,6 +374,7 @@ export function applySearch(): void {
   syncCategoryChrome();
   renderResults();
   renderArtistMatches(query);
+  renderPlaylistMatches(query);
   if (query.length >= 2 && currentResults.length === 0) scheduleWebSearch(query);
   else clearWebSearch();
   positionWebSearchSection();
@@ -397,6 +424,7 @@ export function closeSearch(clear = true): void {
     renderedCount = 0;
     $('searchResultsList')?.replaceChildren();
     renderArtistMatches('');
+    renderPlaylistMatches('');
     clearWebSearch();
     syncCategoryChrome();
   }
@@ -477,6 +505,15 @@ $('searchMoreBtn')?.addEventListener('click', () => {
 });
 
 /* Artist card in the search panel: close search and open the artist page. */
+$('searchPlaylistsList')?.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-search-playlist]');
+  if (!button) return;
+  const id = button.dataset.searchPlaylist || '';
+  if (!id) return;
+  closeSearch(true);
+  (globalThis as any).openPlaylistPage?.(id);
+});
+
 $('searchArtistsList')?.addEventListener('click', (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-search-artist]');
   if (!button) return;

@@ -411,6 +411,35 @@ export async function submitPlaylistModal(): Promise<void> {
   openPlaylistPage(result.value.id);
 }
 
+/* Search asks for playlists too ("romantic playlist", "tamil hits"). Words
+   like "playlist" are ignored, so the mood or language word decides. */
+export interface PlaylistSearchHit { id: string; title: string; subtitle: string; cover: string; }
+const PLAYLIST_QUERY_STOP_WORDS = new Set(['playlist','playlists','song','songs','mix','mixes','the','and','for']);
+
+export function searchPlaylists(query: string, limit = 4): PlaylistSearchHit[] {
+  const words = String(query || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 1 && !PLAYLIST_QUERY_STOP_WORDS.has(word));
+  if (!words.length) return [];
+  const hits: Array<PlaylistSearchHit & { score: number }> = [];
+  const consider = (id: string, title: string, subtitle: string, cover: string, description = '') => {
+    const titleText = title.toLowerCase();
+    const fullText = `${titleText} ${subtitle.toLowerCase()} ${description.toLowerCase()}`;
+    const score = words.reduce((sum, word) => sum + (titleText.includes(word) ? 2 : fullText.includes(word) ? 1 : 0), 0);
+    if (score > 0) hits.push({ id, title, subtitle, cover, score });
+  };
+  for (const playlist of loadPlaylists()) {
+    const entries = playlistEntries(playlist);
+    const cover = entries.map((entry) => entry.song?.img || entry.ref.img || '').find(Boolean) || '';
+    const total = entries.reduce((sum, entry) => sum + secondsOf(entry.song), 0);
+    consider(playlist.id, playlist.title, `${entries.length} song${entries.length === 1 ? '' : 's'} · ${durationLabel(total)}`, cover, playlist.description || '');
+  }
+  for (const smart of getSmartPlaylists()) {
+    consider(smart.id, smart.title, `${smart.badge} · ${smart.songs.length} song${smart.songs.length === 1 ? '' : 's'}`, smart.cover || smart.covers[0] || '', smart.description);
+  }
+  return hits.sort((a, b) => b.score - a.score).slice(0, limit)
+    .map((hit) => ({ id: hit.id, title: hit.title, subtitle: hit.subtitle, cover: hit.cover }));
+}
+
 export function openPlaylistPage(id: string): void {
   if (!loadPlaylists().some((playlist) => playlist.id === id) && !findSmartPlaylist(id)) {
     currentPlaylistId = null; goTab('tabPlaylists'); toast('That playlist is no longer available.', 'circle-info'); return;

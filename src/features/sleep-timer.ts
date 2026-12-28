@@ -129,6 +129,11 @@ function renderDialog(): void {
     range.value = String(draftMinutes);
     range.disabled = endSelected;
   }
+  const wrap = document.querySelector<HTMLElement>('.sleep-slider-wrap');
+  if (wrap) {
+    const progress = ((clampMinutes(draftMinutes) - MIN_MINUTES) / (MAX_MINUTES - MIN_MINUTES)) * 100;
+    wrap.style.setProperty('--sleep-progress', `${Math.max(0, Math.min(100, progress))}%`);
+  }
   if (label) label.textContent = endSelected ? 'End of song' : labelFor(draftMinutes);
   if (endButton) {
     endButton.setAttribute('aria-pressed', String(endSelected));
