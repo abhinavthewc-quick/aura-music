@@ -22,7 +22,7 @@ import { state } from '../core/state';
     const trackOpen = !!isOn(overlay);
     if (trackOpen && mq.matches && (!wasTrackOpen || !wasDesktop)) {
       const selected = $('upNextSheet')?.dataset.tab;
-      openPlayerSheet(selected === 'queue' || selected === 'related' ? selected : 'related');
+      openPlayerSheet(selected === 'queue' || selected === 'related' ? selected : 'lyrics');
     }
     if (trackOpen && !mq.matches && (!wasTrackOpen || wasDesktop)) {
       /* Phones do not open the side sheet, so the image-area lyrics load here. */

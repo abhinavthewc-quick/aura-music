@@ -69,13 +69,9 @@ let alignMode: 'left' | 'center' = 'left';
 
 export const lyricsCache = new Map<string, ParsedLyrics | null>();
 let activeLyricsRequestId = 0;
-/* Lyrics in the large player's image area (inline view). Off by default:
-   pressing a song must not open lyrics. The listener turns them on with the
-   Lyrics button below the player (or the header button). */
-let inlineLyricsEnabled = false;
-try { inlineLyricsEnabled = localStorage.getItem('auraLyricsInPlayer') === '1'; } catch (_) {}
-
-export function isInlineLyricsEnabled(): boolean { return inlineLyricsEnabled; }
+/* Lyrics in the large player's image area (inline view). */
+let inlineLyricsEnabled = true;
+try { inlineLyricsEnabled = localStorage.getItem('auraLyricsInPlayer') !== '0'; } catch (_) {}
 let inlineActiveIdx = -1;
 let userIsScrolling = false;
 let userScrollTimeout: any = null;
@@ -1177,13 +1173,12 @@ function refreshInlineLyricsVisibility(forceShow = false): void {
   const ytVideo = !!overlay?.classList.contains('yt-video-view');
   const has = !!(currentLyrics && currentLyrics.lines.length);
   setInlineLyricsVisibility(inlineLyricsEnabled && !ytVideo && (has || forceShow));
-  for (const id of ['fullLyricsViewBtn', 'playerTabLyricsBtn']) {
-    const btn = inlineLyricsNode(id);
-    if (!btn) continue;
+  const btn = inlineLyricsNode('fullLyricsViewBtn');
+  if (btn) {
     btn.setAttribute('aria-pressed', String(inlineLyricsEnabled));
     btn.setAttribute('aria-label', inlineLyricsEnabled ? 'Hide lyrics' : 'Show lyrics');
   }
-  if (inlineLyricsEnabled && (has || forceShow)) requestAnimationFrame(() => centerInlineLyric(false));
+  if (has || forceShow) requestAnimationFrame(() => centerInlineLyric(false));
 }
 
 export function refreshInlineLyrics(): void {
@@ -1193,23 +1188,7 @@ export function refreshInlineLyrics(): void {
 export function setInlineLyricsEnabled(enabled: boolean): void {
   inlineLyricsEnabled = enabled;
   try { localStorage.setItem('auraLyricsInPlayer', enabled ? '1' : '0'); } catch (_) {}
-  if (enabled) ensureCurrentLyrics();
   refreshInlineLyricsVisibility();
-}
-
-/* First press of the Lyrics button starts the fetch for the current track. */
-function ensureCurrentLyrics(): void {
-  if (currentLyrics && currentLyrics.lines.length) return;
-  const song = state.songs[state.currentIndex];
-  if (!song) return;
-  const key = getTrackKey(song.title, song.artist);
-  if (lyricsCache.has(key)) { renderLyrics(lyricsCache.get(key) || null); return; }
-  prepareLyricsForNewSong(song.title, song.artist, song.videoId);
-  void fetchLyricsForTrack(song.title, song.artist, song.duration, song.videoId).then((found) => renderLyrics(found));
-}
-
-export function toggleInlineLyrics(): void {
-  setInlineLyricsEnabled(!inlineLyricsEnabled);
 }
 
 function renderInlineLyrics(lyrics: ParsedLyrics | null, loading = false): void {
@@ -1488,16 +1467,14 @@ if (typeof window !== 'undefined') {
   (window as any).prepareLyricsForNewSong = prepareLyricsForNewSong;
   (window as any).refreshInlineLyrics = refreshInlineLyrics;
   (window as any).setInlineLyricsEnabled = setInlineLyricsEnabled;
-  (window as any).toggleInlineLyrics = toggleInlineLyrics;
-  (window as any).isInlineLyricsEnabled = isInlineLyricsEnabled;
 }
 
 if (typeof document !== 'undefined') {
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
     if (!target) return;
-    if (target.closest('#fullLyricsViewBtn, #playerTabLyricsBtn')) {
-      toggleInlineLyrics();
+    if (target.closest('#fullLyricsViewBtn')) {
+      setInlineLyricsEnabled(!inlineLyricsEnabled);
       return;
     }
     const line = target.closest<HTMLElement>('#inlineLyricsTrack .il-line');

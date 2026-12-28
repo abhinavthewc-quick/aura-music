@@ -155,6 +155,7 @@ try {
       <h3 class="sleep-title" id="sleepTimerTitle">Sleep timer</h3>
       <p class="sleep-value" id="sleepTimerValue">30 minutes</p>
       <div class="sleep-slider-wrap">
+        <div class="sleep-dots" aria-hidden="true"></div>
         <input class="sleep-range" id="sleepTimerRange" type="range" min="5" max="120" step="5" value="30" aria-label="Sleep timer minutes">
       </div>
       <button class="sleep-end-song" id="sleepTimerEndSongBtn" type="button" aria-pressed="false"><i class="fa-solid fa-music" aria-hidden="true"></i> End of song</button>
@@ -464,7 +465,6 @@ try {
             <button type="button" class="browse-tile cat-local" data-filter="local"><i class="fa-solid fa-file-audio"></i>Local files</button>
           </div>
           <div class="search-artists" id="searchArtistsList" hidden></div>
-          <div class="search-playlists" id="searchPlaylistsList" hidden></div>
           <div class="search-results-head"><p class="srch-section" id="searchResultsLabel">All tracks</p><button id="importLocalAudioBtn" class="playlist-secondary-btn" type="button" onclick="importLocalAudio()" hidden>Add local audio</button></div>
           <div class="song-list" id="searchResultsList"></div>
           <button type="button" class="home-search-more" id="searchMoreBtn" hidden>Show more</button>
@@ -854,7 +854,7 @@ try {
           <span class="audio-version-marker" aria-hidden="true"></span>
         </div>
         </div>
-        <button class="mini-icon-btn" id="miniSleepBtn" type="button" aria-label="Sleep timer" title="Sleep timer"><i class="fa-solid fa-clock" aria-hidden="true"></i></button>
+        <button class="mini-icon-btn" id="miniSleepBtn" type="button" aria-label="Sleep timer" title="Sleep timer"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
         <button class="mini-icon-btn" id="miniLikeBtn" type="button" aria-label="Like" aria-pressed="false"><i class="fa-regular fa-heart"></i></button>
         <button class="mini-icon-btn" id="miniShuffleBtn" type="button" aria-label="Shuffle"><i class="fa-solid fa-shuffle"></i></button>
         <button class="mini-icon-btn" id="miniRepeatBtn" type="button" aria-label="Repeat off"><i class="fa-solid fa-repeat"></i></button>
@@ -902,24 +902,8 @@ try {
       <button class="full-header-control" id="closeFullPlayerBtn" type="button" aria-label="Close player"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
       <span class="full-header-now-playing-label">NOW PLAYING</span>
       <div class="full-header-actions">
-        <button class="full-header-control" id="fullLyricsViewBtn" type="button" aria-label="Show lyrics" aria-pressed="false" title="Show or hide lyrics"><i class="fa-solid fa-align-left" aria-hidden="true"></i></button>
-        <button class="full-header-control" id="fullLyricsModeBtn" type="button" aria-label="Full-screen lyrics" aria-pressed="false" title="Full-screen lyrics"><i class="fa-solid fa-expand" aria-hidden="true"></i></button>
-        <button class="full-header-control" id="fullLyricsEditBtn" type="button" aria-label="Lyrics settings" aria-expanded="false" aria-controls="lyricsEditPanel" title="Lyrics settings"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+        <button class="full-header-control" id="fullLyricsViewBtn" type="button" aria-label="Hide lyrics" aria-pressed="true" title="Show or hide lyrics"><i class="fa-solid fa-align-left" aria-hidden="true"></i></button>
         <button class="full-header-control" id="fullHeaderMenuBtn" type="button" aria-label="More track options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
-      </div>
-    </div>
-    <div class="lyrics-edit-panel" id="lyricsEditPanel" role="dialog" aria-label="Lyrics settings" hidden>
-      <div class="lyrics-edit-row">
-        <button type="button" class="lyrics-edit-btn" id="blFontSizeBtn" onclick="cycleLyricsFontSize()" aria-label="Lyrics text size">1x</button>
-        <button type="button" class="lyrics-edit-btn" id="blAlignBtn" onclick="toggleLyricsAlign()" aria-label="Lyrics alignment"><i class="fa-solid fa-align-left" aria-hidden="true"></i></button>
-        <button type="button" class="lyrics-edit-btn" id="blTranslitBtn" onclick="toggleLyricsTranslit()" aria-label="Romanized lyrics">Rom</button>
-        <button type="button" class="lyrics-edit-btn" id="blTranslateBtn" onclick="toggleLyricsTranslation()" aria-label="Lyrics translation">EN</button>
-      </div>
-      <div class="lyrics-edit-row">
-        <button type="button" class="lyrics-edit-btn" onclick="setSyncOffset(-0.5)" aria-label="Move lyrics earlier by half a second">-0.5s</button>
-        <span class="lyrics-edit-offset" id="blSyncOffsetLabel">0.0s</span>
-        <button type="button" class="lyrics-edit-btn" onclick="setSyncOffset(0.5)" aria-label="Move lyrics later by half a second">+0.5s</button>
-        <button type="button" class="lyrics-edit-btn" onclick="resetSyncOffset()" aria-label="Reset lyrics timing">Reset</button>
       </div>
     </div>
     <div class="yt-view-toggle" id="ytViewToggle" role="tablist" aria-label="YouTube playback mode" hidden>
@@ -973,32 +957,55 @@ try {
         <button type="button" class="full-ctrl-btn play-btn" id="fullPlayBtn" aria-label="Play"><i class="fa-solid fa-play" id="fullPlayIcon"></i></button>
         <button class="full-ctrl-btn" id="fullNextBtn" type="button" aria-label="Next track"><i class="fa-solid fa-forward-step"></i></button>
         <button class="full-ctrl-btn" id="repeatBtn" type="button" aria-label="Repeat"><i class="fa-solid fa-repeat"></i></button>
+        <button class="full-ctrl-btn" id="sleepTimerBtn" type="button" aria-label="Sleep timer" aria-haspopup="dialog" aria-controls="sleepTimerModal" title="Sleep timer"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
       </div>
       <div class="player-tab-pills" id="playerTabPills">
-        <button class="player-tab-pill" id="playerTabLyricsBtn" type="button" aria-label="Lyrics" aria-pressed="false" title="Lyrics"><i class="fa-solid fa-align-left" aria-hidden="true"></i><span>Lyrics</span></button>
-        <button class="player-tab-pill" id="sleepTimerBtn" type="button" aria-label="Sleep timer" aria-haspopup="dialog" aria-controls="sleepTimerModal" title="Sleep timer" onclick="openSleepTimer()"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Sleep timer</span></button>
-        <button class="player-tab-pill" id="playerTabRelatedBtn" type="button" aria-label="Related" title="Related" onclick="openPlayerSheet('related')"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Related</span></button>
-        <button class="player-tab-pill" id="playerTabQueueBtn" type="button" aria-label="Up next" title="Up next" onclick="openPlayerSheet('queue')"><i class="fa-solid fa-list-ol" aria-hidden="true"></i><span>Up next</span></button>
+        <button class="player-tab-pill active" id="playerTabLyricsBtn" type="button" aria-label="Lyrics" onclick="openPlayerSheet('lyrics')">
+          <i class="fa-solid fa-align-left"></i> <span>Lyrics</span>
+        </button>
+        <button class="player-tab-pill" id="playerTabRelatedBtn" type="button" aria-label="Related" onclick="openPlayerSheet('related')">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Related</span>
+        </button>
+        <button class="player-tab-pill" id="playerTabQueueBtn" type="button" aria-label="Up next" onclick="openPlayerSheet('queue')"><i class="fa-solid fa-list-ol"></i><span>Up next</span></button>
       </div>
 
     </div>
   </div>
 
 
-  <div class="up-next-sheet" id="upNextSheet" role="dialog" aria-modal="true" aria-label="Related tracks and queue" aria-hidden="true" data-tab="related">
+  <div class="up-next-sheet" id="upNextSheet" role="dialog" aria-modal="true" aria-label="Lyrics, related tracks and queue" aria-hidden="true" data-tab="lyrics">
     <div class="sheet-drag-handle" aria-hidden="true"></div>
     <div class="ytm-right-tab-bar">
       <div class="ytm-tab-toggle-group">
-        <button type="button" class="ytm-tab-toggle active" id="ytmTabRelatedBtn" onclick="switchRightPanelTab('related')">Related</button>
+        <button type="button" class="ytm-tab-toggle active" id="ytmTabLyricsBtn" onclick="switchRightPanelTab('lyrics')">Lyrics</button>
+        <button type="button" class="ytm-tab-toggle" id="ytmTabRelatedBtn" onclick="switchRightPanelTab('related')">Related</button>
         <button type="button" class="ytm-tab-toggle" id="ytmTabQueueBtn" onclick="switchRightPanelTab('queue')">Up next</button>
       </div>
       <button class="up-next-sheet-close" id="upNextCloseBtn" type="button" aria-label="Close" onclick="closePlayerSheet()"><i class="fa-solid fa-xmark"></i></button>
     </div>
 
-    <!-- Lyrics render target. The visible lyrics live in the player's image area;
-         this hidden container is where the shared lyric renderer writes. -->
-    <div id="ytmLyricsPanel" class="player-sheet-panel" role="region" aria-label="Lyrics" hidden>
+    <!-- Panel 1: BetterLyrics Synced Lyrics -->
+    <div id="ytmLyricsPanel" class="player-sheet-panel" role="region" aria-label="Lyrics">
+      <div class="bl-lyrics-backdrop" id="blLyricsBackdrop" aria-hidden="true"></div>
+      <div class="bl-lyrics-toolbar">
+        <div class="bl-status-badge" id="blProviderBadge">
+          <span class="bl-status-dot"></span>
+          <span id="blStatusText">Searching for synced lyrics…</span>
+        </div>
+        <div class="bl-tools-group">
+          <button type="button" class="bl-tool-pill" id="blTranslitBtn" onclick="toggleLyricsTranslit()" title="Toggle Romanized Transliteration">Rom</button>
+          <button type="button" class="bl-tool-pill" id="blTranslateBtn" onclick="toggleLyricsTranslation()" title="Toggle Translation">EN</button>
+          <button type="button" class="bl-tool-pill" id="blFontSizeBtn" onclick="cycleLyricsFontSize()" title="Cycle font size">1x</button>
+          <button type="button" class="bl-tool-pill" id="blAlignBtn" onclick="toggleLyricsAlign()" title="Toggle text alignment"><i class="fa-solid fa-align-left"></i></button>
+          <button type="button" class="bl-tool-pill sync-adj" onclick="setSyncOffset(-0.5)" title="Offset -0.5s">-0.5s</button>
+          <span id="blSyncOffsetLabel" class="sync-adj" style="font-size:11px;color:#888;min-width:28px;text-align:center">0.0s</span>
+          <button type="button" class="bl-tool-pill sync-adj" onclick="setSyncOffset(0.5)" title="Offset +0.5s">+0.5s</button>
+        </div>
+      </div>
       <div id="fullPlayerLyricsContainer" class="lyrics-container"></div>
+      <button type="button" class="bl-auto-scroll-btn" id="blAutoScrollBtn" onclick="resumeLyricsAutoScroll()" style="display:none">
+        <i class="fa-solid fa-arrow-down"></i> Sync to audio
+      </button>
     </div>
 
     <!-- Panel 2: Related -->

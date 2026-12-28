@@ -39,7 +39,7 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-player-art.youtube-mode .yt-frame-host { position: absolute; inset: 0; }
 .full-player-art.youtube-mode .yt-cover { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .full-player-art.youtube-mode[data-yt-view="video"] .yt-cover { display: none; }
-.full-player-art iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); pointer-events: none; }
+.full-player-art iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
 .full-player-art:active { filter: brightness(.96); }
 /* YouTube Song/Video toggle: Song keeps the video playing behind the cover,
    Video brings the YouTube iframe forward into the image area. */
@@ -101,36 +101,10 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-ctrl-btn.play-btn:hover { background: #dedede; }
 .youtube-mode-badge { display: none; margin: 0 auto 12px; color: var(--text-sub); font-size: 11px; text-align: center; }
 .youtube-mode-badge.active { display: block; }
-/* One quiet row of icon buttons under the transport: Lyrics, Sleep timer,
-   Related and Up next. Sleep no longer sits between the play buttons. */
-.player-tab-pills { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin: 18px auto 0; }
-.player-tab-pill { display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; min-height: 48px; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: transparent; color: var(--text); font-size: 19px; }
-.player-tab-pill span { display: none; }
-.player-tab-pill:hover { border-color: var(--line-strong); background: var(--hover); }
-.player-tab-pill[aria-pressed="true"], .player-tab-pill.mode-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-
-/* Full-screen lyrics: cover, title, duration bar and lyrics only. */
-.lyrics-edit-panel { position: absolute; z-index: 6; top: calc(64px + var(--safe-top)); right: max(16px, var(--safe-right)); display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface-2); box-shadow: var(--shadow-overlay); }
-.lyrics-edit-panel[hidden] { display: none; }
-.lyrics-edit-row { display: flex; align-items: center; gap: 6px; }
-.lyrics-edit-btn { min-width: 40px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
-.lyrics-edit-btn:hover { background: var(--hover); }
-.lyrics-edit-offset { min-width: 40px; color: var(--text-sub); font-size: 12px; text-align: center; }
-#fullLyricsEditBtn { display: none; }
-.full-player-overlay.lyrics-full #fullLyricsEditBtn { display: grid; }
-.full-player-overlay.lyrics-full #fullLyricsModeBtn i { transform: rotate(180deg); }
-.full-player-overlay.lyrics-full { justify-content: flex-start; }
-.full-player-overlay.lyrics-full .full-player-stage { flex: 1 1 auto; min-height: 0; }
-.full-player-overlay.lyrics-full .full-player-art { width: min(40vw, 148px); margin: 4px auto 10px; opacity: 1 !important; pointer-events: none; }
-.full-player-overlay.lyrics-full .inline-lyrics { position: static; inset: auto; flex: 1 1 auto; min-height: 0; opacity: 1 !important; visibility: visible; pointer-events: auto; }
-.full-player-overlay.lyrics-full .inline-lyrics-source { display: none; }
-.full-player-overlay.lyrics-full .il-line { font-size: clamp(22px, 5.6vw, 34px); }
-.full-player-overlay.lyrics-full .full-player-meta .like-btn,
-.full-player-overlay.lyrics-full .full-meta-thumb,
-.full-player-overlay.lyrics-full .sound-mode,
-.full-player-overlay.lyrics-full .full-controls { display: none; }
-.full-player-overlay.lyrics-full #fullArtist { display: none; }
-.full-player-overlay.lyrics-full ~ .up-next-sheet { display: none; }
+.player-tab-pills { display: flex; justify-content: center; gap: 8px; width: 100%; margin: 20px auto 0; }
+.player-tab-pill { display: inline-flex; align-items: center; justify-content: center; flex: 1; gap: 8px; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-1); color: var(--text-sub); font-size: 12px; font-weight: 500; }
+.player-tab-pill:hover { color: var(--text); }
+.player-tab-pill.active { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
 
 .ytm-art-overlay-tools { position: absolute; z-index: 2; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity var(--dur-fast); }
 .ytm-art-tool-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 50%; background: rgba(0,0,0,.68); color: #fff; font-size: 16px; }
@@ -195,14 +169,7 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
   .full-meta-main { justify-content: center; }
   #fullTitle { font-size: 28px; text-align: center; }
   #fullArtist { font-size: 15px; text-align: center; }
-  .full-player-meta .like-btn, .youtube-mode-badge, .full-seek-slider-wrap, .full-seek-times, .full-controls { display: none; }
-  .full-player-overlay.lyrics-full { right: 0; padding-bottom: 20px; }
-  .full-player-overlay.lyrics-full .full-player-stage { flex-direction: row; align-items: center; justify-content: center; gap: clamp(24px, 4vw, 56px); flex: 1 1 auto; max-width: 1100px; }
-  .full-player-overlay.lyrics-full .full-player-art { width: min(32%, 280px); margin: 0; }
-  .full-player-overlay.lyrics-full .inline-lyrics { flex: 1 1 520px; height: min(58vh, 560px); }
-  .full-player-overlay.lyrics-full .full-seek-slider-wrap,
-  .full-player-overlay.lyrics-full .full-seek-times { display: flex; }
-  .full-player-overlay.lyrics-full .player-tab-pills { display: flex; }
+  .full-player-meta .like-btn, .youtube-mode-badge, .player-tab-pills, .full-seek-slider-wrap, .full-seek-times, .full-controls { display: none; }
   .up-next-sheet { z-index: 501; top: 0; right: 0; bottom: var(--np-bar-h); left: auto; width: var(--np-queue-w); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--surface-1); box-shadow: none; transform: translateX(100%); }
   .up-next-sheet.active { transform: none; opacity: 1; visibility: visible; pointer-events: auto; }
   .sheet-drag-handle { display: none; }
