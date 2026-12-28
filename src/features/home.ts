@@ -9,7 +9,7 @@ import { playTrackSequence } from './queue';
 import { goTab } from '../ui/nav';
 import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './artist-page';
 import { getAlbumGroups, renderAlbumPage, type AlbumEntry } from './album-page';
-import { smartPlaylistsMarkup } from './playlists';
+import { saveSmartPlaylist, shareSmartPlaylist, smartPlaylistMeta, smartPlaylistsMarkup } from './playlists';
 import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
 /* ===== 3075-3096 ===== */
     export function setGreeting(){
@@ -245,24 +245,24 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if(albumDetail) albumDetail.style.display = 'none';
       view.style.display = 'block';
       const smartCover = smart.cover || String(songs.find((song: any) => song?.img)?.img || '');
-      view.innerHTML = `<div class="home-collection-head">
-        <button type="button" class="home-collection-back" data-smart-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
-        <div class="home-collection-title-wrap">
-          <span class="pl-smart-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>${escapeHtml(smart.badge)}</span>
-          <h2 class="home-collection-title">${escapeHtml(smart.title)}</h2>
-          <p class="home-collection-sub">${songs.length} song${songs.length === 1 ? '' : 's'} · ${escapeHtml(smart.description)}</p>
+      view.innerHTML = `<button type="button" class="home-collection-back" data-smart-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
+        <div class="pl-hero home-smart-hero">
+          <div class="pl-cover pl-hero-cover playlist-cover-single playlist-cover-photo" aria-hidden="true">${smartCover
+            ? `<img src="${escapeHtml(smartCover)}" alt="" loading="lazy" decoding="async">`
+            : '<span><i class="fa-solid fa-music"></i></span>'}</div>
+          <h2 class="pl-name">${escapeHtml(smart.title)}</h2>
+          <p class="pl-pill">${escapeHtml(smartPlaylistMeta(smart))}</p>
+          <div class="pl-actions">
+            <button type="button" class="pl-action-save" data-save-home-smart aria-label="Save ${escapeHtml(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-bookmark" aria-hidden="true"></i><span>Save</span></button>
+            <button type="button" class="pl-action-play" data-smart-play aria-label="Play ${escapeHtml(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
+            <button type="button" class="pl-action-round" data-smart-shuffle aria-label="Shuffle ${escapeHtml(smart.title)}" title="Shuffle" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+            <button type="button" class="pl-action-round" data-smart-share aria-label="Share ${escapeHtml(smart.title)}" title="Share" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
+          </div>
+          <p class="pl-hero-desc">${escapeHtml(smart.description)}</p>
         </div>
-        <div class="home-collection-actions">
-          <button type="button" class="ytm-play-all-btn" data-smart-play ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
-          <button type="button" class="ytm-play-all-btn" data-smart-shuffle ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i> Shuffle</button>
-        </div>
-      </div>
-      <div class="home-smart-covers playlist-cover-single" aria-hidden="true">${smartCover
-        ? `<img src="${escapeHtml(smartCover)}" alt="" loading="lazy" decoding="async">`
-        : '<span><i class="fa-solid fa-music"></i></span>'}</div>
-      ${songs.length
-        ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song)).join('')}</div>`
-        : '<p class="home-empty">No songs match this playlist yet.</p>'}`;
+        ${songs.length
+          ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song)).join('')}</div>`
+          : '<p class="home-empty">No songs match this playlist yet.</p>'}`;
       view.querySelector('[data-smart-back]')?.addEventListener('click', () => {
         showDefaultHomeView();
         const allChip = $('homeAllChip');
@@ -283,6 +283,8 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         const first = songs[Math.floor(Math.random() * songs.length)];
         playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: smart.title, startId: first.id, shuffle: true });
       });
+      view.querySelector('[data-save-home-smart]')?.addEventListener('click', () => { void saveSmartPlaylist(smart.id); });
+      view.querySelector('[data-smart-share]')?.addEventListener('click', () => shareSmartPlaylist(smart.id));
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 

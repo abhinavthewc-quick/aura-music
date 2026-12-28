@@ -186,37 +186,46 @@ function ownerAvatarMarkup(): string {
 /* Auto playlists: built from the library by mood and hits, never stored. */
 function smartCoverMarkup(playlist: SmartPlaylist, className: string): string {
   const cover = playlist.cover || playlist.covers[0] || '';
-  return `<div class="${className} playlist-cover-single" aria-hidden="true">${cover
+  return `<div class="${className} playlist-cover-single playlist-cover-photo" aria-hidden="true">${cover
     ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async">`
-    : '<span><i class="fa-solid fa-wand-magic-sparkles"></i></span>'}<span class="playlist-cover-title">${esc(playlist.title)}</span></div>`;
+    : '<span><i class="fa-solid fa-wand-magic-sparkles"></i></span>'}</div>`;
 }
 export function smartPlaylistsMarkup(smart: SmartPlaylist[]): string {
   if (!smart.length) return '';
   return `<section class="playlists-auto" aria-label="Made for you">
-    <div class="playlists-auto-head"><h3>Made for you</h3><p>Built from your library by mood and hits.</p></div>
-    <div class="playlists-grid">${smart.map((playlist) => `<article class="playlist-card smart-card">
+    <div class="playlists-auto-head">
+      <div class="smart-rail-title"><h3>Made for you</h3><p>Built from your library by mood and hits.</p></div>
+      <div class="ytm-head-actions">
+        <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="homeSmartRail" title="Previous mixes" aria-label="Previous mixes"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+        <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="homeSmartRail" title="More mixes" aria-label="More mixes"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <div class="playlists-grid smart-rail" id="homeSmartRail">${smart.map((playlist) => `<article class="playlist-card smart-card">
       <button class="playlist-card-open" type="button" data-smart-playlist="${esc(playlist.id)}" aria-label="Open ${esc(playlist.title)}">
         ${smartCoverMarkup(playlist,'playlist-card-cover')}<span class="playlist-card-copy"><strong>${esc(playlist.title)}</strong><small>${esc(playlist.badge)} · ${playlist.songs.length} song${playlist.songs.length === 1 ? '' : 's'}</small></span>
       </button>
     </article>`).join('')}</div>
   </section>`;
 }
+export function smartPlaylistMeta(smart: SmartPlaylist): string {
+  const count = smart.songs.length;
+  const total = smart.songs.reduce((sum, song) => sum + secondsOf(song), 0);
+  return `${count} song${count === 1 ? '' : 's'} · ${durationLabel(total)}`;
+}
 function renderSmartPlaylistPage(host: HTMLElement, smart: SmartPlaylist): void {
   const songs = smart.songs;
   host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
-    <div class="pl-head">
-      ${smartCoverMarkup(smart,'pl-cover')}
-      <div class="pl-head-info">
-        <span class="pl-smart-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(smart.badge)}</span>
-        <h2 class="pl-name">${esc(smart.title)}</h2>
-        <div class="pl-owner"><span class="pl-owner-avatar smart"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i></span><span>Aura Music · Made for you</span></div>
-        <p class="pl-meta">${songs.length} song${songs.length === 1 ? '' : 's'} from your library. ${durationLabel(songs.reduce((sum,song) => sum + secondsOf(song),0))}</p>
-        <p class="pl-desc">${esc(smart.description)}</p>
-        <div class="pl-actions">
-          <button type="button" data-play-smart aria-label="Play ${esc(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play"></i><span>Play</span></button>
-          <button type="button" data-shuffle-smart aria-label="Shuffle ${esc(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle"></i><span>Shuffle</span></button>
-        </div>
+    <div class="pl-hero">
+      ${smartCoverMarkup(smart,'pl-cover pl-hero-cover')}
+      <h2 class="pl-name">${esc(smart.title)}</h2>
+      <p class="pl-pill">${esc(smartPlaylistMeta(smart))}</p>
+      <div class="pl-actions">
+        <button type="button" class="pl-action-save" data-save-smart aria-label="Save ${esc(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-bookmark" aria-hidden="true"></i><span>Save</span></button>
+        <button type="button" class="pl-action-play" data-play-smart aria-label="Play ${esc(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
+        <button type="button" class="pl-action-round" data-shuffle-smart aria-label="Shuffle ${esc(smart.title)}" title="Shuffle" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+        <button type="button" class="pl-action-round" data-share-smart aria-label="Share ${esc(smart.title)}" title="Share" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
       </div>
+      <p class="pl-hero-desc">${esc(smart.description)}</p>
     </div>
     <section class="pl-content-section"><div class="pl-section-head"><h3>Songs</h3><span>${songs.length}</span></div><div class="song-list">
       ${songs.map((song) => songItemHTML(song)).join('')}
@@ -224,6 +233,27 @@ function renderSmartPlaylistPage(host: HTMLElement, smart: SmartPlaylist): void 
   host.querySelector<HTMLElement>('[data-playlist-back]').onclick = () => goTab('tabPlaylists');
   host.querySelector<HTMLElement>('[data-play-smart]').onclick = () => playSmartPlaylist(smart.id,false);
   host.querySelector<HTMLElement>('[data-shuffle-smart]').onclick = () => playSmartPlaylist(smart.id,true);
+  host.querySelector<HTMLElement>('[data-save-smart]').onclick = () => void saveSmartPlaylist(smart.id);
+  host.querySelector<HTMLElement>('[data-share-smart]').onclick = () => shareSmartPlaylist(smart.id);
+}
+export async function saveSmartPlaylist(id: string): Promise<void> {
+  const smart = findSmartPlaylist(id);
+  if (!smart || !smart.songs.length) return;
+  const result = await mutatePlaylists((playlists) => {
+    if (playlists.length >= MAX_PLAYLISTS) throw new PlaylistDataError('Export or delete a playlist before saving another.');
+    const refs = smart.songs.map((song) => snapshotTrack(song));
+    const exists = playlists.some((item) => item.title === smart.title && item.tracks.length === refs.length && item.tracks.every((track, index) => track.ref === refs[index].ref));
+    if (exists) throw new PlaylistDataError('This playlist is already in your playlists.');
+    const now = Date.now();
+    const created: Playlist = {schemaVersion:2,id:playlistId(),title:smart.title,description:smart.description,createdAt:now,updatedAt:now,tracks:refs};
+    playlists.unshift(created); return created;
+  });
+  if (result.ok) toast(`Saved “${smart.title}” to your playlists.`, 'circle-check');
+}
+export function shareSmartPlaylist(id: string): void {
+  const smart = findSmartPlaylist(id);
+  if (!smart || !smart.songs.length) return;
+  void sharePlaylistFile(smartAsPlaylist(smart));
 }
 function playSmartPlaylist(id: string, shuffle: boolean): void {
   const smart = findSmartPlaylist(id);
@@ -398,17 +428,19 @@ function renderPlaylistPage(): void {
   const entries = playlistEntries(playlist), available = entries.filter((entry) => entry.song);
   const missing = entries.length - available.length;
   host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
-    <div class="pl-head">${coversMarkup(playlist,'pl-cover')}<div class="pl-head-info">
-      <h2 class="pl-name">${esc(playlist.title)}</h2><div class="pl-owner">${ownerAvatarMarkup()}<span>${esc(ownerName())}</span></div>
-      <p class="pl-meta">${entries.length} track${entries.length === 1 ? '' : 's'} on this device. ${durationLabel(available.reduce((sum,entry) => sum + secondsOf(entry.song),0))}${missing ? `. ${missing} unavailable.` : ''}</p>
-      ${playlist.description ? `<p class="pl-desc">${esc(playlist.description)}</p>` : ''}
+    <div class="pl-hero">
+      ${coversMarkup(playlist,'pl-cover pl-hero-cover')}
+      <h2 class="pl-name">${esc(playlist.title)}</h2>
+      <p class="pl-pill">${entries.length} track${entries.length === 1 ? '' : 's'} · ${durationLabel(available.reduce((sum,entry) => sum + secondsOf(entry.song),0))}${missing ? ` · ${missing} unavailable` : ''}</p>
       <div class="pl-actions">
-        <button type="button" data-play-playlist aria-label="Play ${esc(playlist.title)}" ${available.length ? '' : 'disabled'}><i class="fa-solid fa-play"></i><span>Play</span></button>
-        <button type="button" data-edit-current aria-label="Edit ${esc(playlist.title)}"><i class="fa-solid fa-pen"></i><span>Edit</span></button>
-        <button type="button" data-export-current aria-label="Export ${esc(playlist.title)}"><i class="fa-solid fa-file-export"></i><span>Export</span></button>
-        <button type="button" data-share-current aria-label="Share ${esc(playlist.title)} as a file"><i class="fa-solid fa-share-nodes"></i><span>Share file</span></button>
-        <button type="button" class="danger" data-delete-current aria-label="Delete ${esc(playlist.title)}"><i class="fa-solid fa-trash"></i><span>Delete</span></button>
-      </div></div></div>
+        <button type="button" class="pl-action-play" data-play-playlist aria-label="Play ${esc(playlist.title)}" ${available.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
+        <button type="button" class="pl-action-round" data-edit-current aria-label="Edit ${esc(playlist.title)}" title="Edit"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+        <button type="button" class="pl-action-round" data-export-current aria-label="Export ${esc(playlist.title)}" title="Export"><i class="fa-solid fa-file-export" aria-hidden="true"></i></button>
+        <button type="button" class="pl-action-round" data-share-current aria-label="Share ${esc(playlist.title)} as a file" title="Share"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
+        <button type="button" class="pl-action-round danger" data-delete-current aria-label="Delete ${esc(playlist.title)}" title="Delete"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+      </div>
+      ${playlist.description ? `<p class="pl-hero-desc">${esc(playlist.description)}</p>` : ''}
+    </div>
     <section class="pl-content-section"><div class="pl-section-head"><h3>Tracks</h3><span>${entries.length}</span></div><div class="pl-track-list">
       ${entries.length ? entries.map((entry) => renderTrackRow(playlist,entry,entries.length)).join('') : '<div class="pl-empty"><h3>This playlist is empty</h3><p>Add a track from your library below or from any track menu.</p></div>'}
     </div></section>${renderSuggestions(playlist)}`;
@@ -614,14 +646,22 @@ function downloadPlaylistFile(playlist: Playlist): void {
   window.setTimeout(() => URL.revokeObjectURL(url),1000);
   toast('Playlist exported. Import this file in Aura on another device; local audio files are not included.', 'circle-check');
 }
-export async function playlistPageShare(): Promise<void> {
-  const playlist = loadPlaylists().find((item) => item.id === currentPlaylistId);
-  if (!playlist) return;
+function smartAsPlaylist(smart: SmartPlaylist): Playlist {
+  const now = Date.now();
+  return {schemaVersion:2,id:smart.id,title:smart.title,description:smart.description,createdAt:now,updatedAt:now,tracks:smart.songs.map((song) => snapshotTrack(song))};
+}
+async function sharePlaylistFile(playlist: Playlist): Promise<void> {
   const file = new File([encodePlaylistFile(playlist,state.songs)],safeFilename(playlist.title),{type:'application/json'});
   try {
     if (navigator.share && navigator.canShare?.({files:[file]})) { await navigator.share({title:playlist.title,text:`Import this file in Aura Music to restore “${playlist.title}”.`,files:[file]}); return; }
   } catch (error) { if ((error as Error)?.name === 'AbortError') return; }
   downloadPlaylistFile(playlist);
+}
+export async function playlistPageShare(): Promise<void> {
+  const saved = loadPlaylists().find((item) => item.id === currentPlaylistId);
+  if (saved) return sharePlaylistFile(saved);
+  const smart = findSmartPlaylist(currentPlaylistId || '');
+  if (smart && smart.songs.length) return sharePlaylistFile(smartAsPlaylist(smart));
 }
 export function playlistPageMore(): void { void playlistPageShare(); }
 export function importPlaylistFile(): void {

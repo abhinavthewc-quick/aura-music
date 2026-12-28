@@ -219,7 +219,7 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
 /* Home collection pages: Favorites and Recently played open here. */
 .home-collection-page { padding-bottom: 32px; }
 .home-collection-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 16px; margin-bottom: 18px; }
-.home-collection-back { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 8px 14px 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; }
+.home-collection-back { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); margin-bottom: 12px; padding: 8px 14px 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; }
 .home-collection-back:hover { background: var(--hover); color: var(--text); }
 .home-collection-title-wrap { grid-column: 1; min-width: 0; }
 .home-collection-title { margin: 0; color: var(--text); font-size: clamp(24px, 2.6vw, 30px); font-weight: 600; letter-spacing: -.03em; overflow-wrap: anywhere; }
