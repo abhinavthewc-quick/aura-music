@@ -27,6 +27,7 @@ import { $ } from '../core/state';
       (globalThis as any).closeSearch?.(true);
       document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
       tab.classList.add('active');
+      resetPageScroll();
       document.querySelectorAll('.desktop-nav-btn[data-tab], .nav-bar .nav-btn, .nav-fab').forEach(b=>{
         const on = (b as HTMLElement).dataset.tab === 'tabPlaylists' || (b as HTMLElement).id === 'navPlaylistsBtn';
         b.classList.toggle('active', on);
@@ -79,6 +80,8 @@ import { $ } from '../core/state';
       }
     }
 
+    function resetPageScroll(){ try{ window.scrollTo(0, 0); }catch(_){} document.documentElement.scrollTop = 0; document.body.scrollTop = 0; }
+
     export function navClick(el,tabId){
       document.querySelectorAll('.nav-bar .nav-btn, .nav-fab').forEach(b=>{ b.classList.remove('active'); b.removeAttribute('aria-current'); });
       if(el && el.classList){ el.classList.add('active'); el.setAttribute('aria-current','page'); }
@@ -91,6 +94,9 @@ import { $ } from '../core/state';
       });
       document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
       $(tabId).classList.add('active');
+      /* Each tab starts at its own top: the previous tab's scroll offset must
+         not carry over to the next page. */
+      resetPageScroll();
       /* Tapping Home from the nav returns to the feed; leaving Home closes the
          panel too, so coming back never lands on a stale query. */
       if(tabId !== 'tabHome' || !keepSearchOnHome) (globalThis as any).closeSearch?.(true);

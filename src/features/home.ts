@@ -253,7 +253,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
           <h2 class="pl-name">${escapeHtml(smart.title)}</h2>
           <p class="pl-pill">${escapeHtml(smartPlaylistMeta(smart))}</p>
           <div class="pl-actions">
-            <button type="button" class="pl-action-save" data-save-home-smart aria-label="Save ${escapeHtml(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-bookmark" aria-hidden="true"></i><span>Save</span></button>
+            <button type="button" class="pl-action-save" data-save-home-smart aria-label="Save ${escapeHtml(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span></button>
             <button type="button" class="pl-action-play" data-smart-play aria-label="Play ${escapeHtml(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
             <button type="button" class="pl-action-round" data-smart-shuffle aria-label="Shuffle ${escapeHtml(smart.title)}" title="Shuffle" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
             <button type="button" class="pl-action-round" data-smart-share aria-label="Share ${escapeHtml(smart.title)}" title="Share" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>

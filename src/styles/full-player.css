@@ -22,12 +22,12 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-player-overlay { position: fixed; z-index: 500; inset: 0; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: calc(20px + var(--safe-top)) max(20px, var(--safe-right)) calc(24px + var(--safe-bottom)) max(20px, var(--safe-left)); overflow-y: auto; background: var(--full-player-bg); color: var(--text); opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(100%); transition: transform var(--dur) var(--ease-out), opacity var(--dur), visibility var(--dur); }
 .full-player-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
 .full-player-overlay > :not(.fp-bg) { position: relative; z-index: 1; }
-.full-player-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; min-height: var(--tap); color: var(--text-sub); }
+.full-player-header { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; min-height: var(--tap); color: var(--text-sub); }
 .full-player-header > [role="button"], .full-player-header > button, .full-header-actions > button { display: grid; place-items: center; flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 18px; cursor: pointer; }
 .full-player-header > [role="button"]:hover, .full-player-header > button:hover, .full-header-actions > button:hover { background: var(--hover); color: var(--text); }
 .full-header-actions { display: flex; align-items: center; gap: 2px; }
 #fullLyricsViewBtn[aria-pressed="true"] { color: var(--text); }
-.full-header-now-playing-label { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--text-sub); font-size: 12px; font-weight: 600; letter-spacing: .2em; line-height: 1; text-align: center; text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; }
+.full-header-now-playing-label { position: absolute; top: 50%; left: 50%; width: max-content; max-width: calc(100% - 180px); overflow: hidden; color: var(--text-sub); font-size: 12px; font-weight: 600; letter-spacing: .2em; line-height: 1; text-align: center; text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; transform: translate(-50%, -50%); pointer-events: none; }
 #fullHeaderMenuBtn i { color: var(--text); font-size: 20px; transform: rotate(90deg); }
 /* Stage holds the cover and the lyrics that share the image area. */
 .full-player-stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 auto; width: 100%; }
@@ -65,6 +65,8 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .il-line.active { opacity: 1; }
 .il-line.instrumental { font-size: clamp(18px, 4vw, 24px); font-weight: 600; opacity: .6; }
 .inline-lyrics-note { padding: 18px 0; color: var(--text-sub); font-size: 13px; line-height: 1.6; }
+.inline-lyrics-track.align-center .il-line { text-align: center; }
+.inline-lyrics-track.align-left .il-line { text-align: left; }
 @media (max-width: 899px) { .full-player-overlay.inline-lyrics-on .full-player-art { opacity: 0; pointer-events: none; } .full-player-overlay.inline-lyrics-on .full-meta-thumb { display: block; } }
 .full-player-body { flex: 0 0 auto; width: 100%; max-width: 420px; margin: 0 auto; }
 .full-player-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -78,6 +80,15 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-player-meta .like-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 20px; }
 .full-player-meta .like-btn:hover { background: var(--hover); }
 .full-player-meta .like-btn.active { color: var(--accent); }
+/* Phones swap the like button for the full-screen lyrics button while the
+   lyrics option is on; desktop keeps its own full-screen button in the top row. */
+.full-meta-fullscreen { display: none; place-items: center; width: var(--tap); height: var(--tap); flex: 0 0 var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 18px; }
+.full-meta-fullscreen:hover { background: var(--hover); color: var(--text); }
+@media (max-width: 899px) {
+  #fullLyricsViewBtn, #fullLyricsModeBtn { display: none; }
+  .full-player-overlay.inline-lyrics-on .full-meta-fullscreen { display: grid; }
+  .full-player-overlay.lyrics-full .full-meta-fullscreen i { transform: rotate(180deg); }
+}
 /* The seek line is a wave: the listened part undulates under the playhead,
    the rest stays a quiet straight rail. The native range stays on top
    (transparent) so keyboard and pointer seeking keep working as before. */
@@ -127,10 +138,14 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-player-overlay.lyrics-full .il-line { font-size: clamp(22px, 5.6vw, 34px); }
 .full-player-overlay.lyrics-full .full-player-meta .like-btn,
 .full-player-overlay.lyrics-full .full-meta-thumb,
-.full-player-overlay.lyrics-full .sound-mode,
-.full-player-overlay.lyrics-full .full-controls { display: none; }
+.full-player-overlay.lyrics-full .full-controls,
+.full-player-overlay.lyrics-full .full-seek-slider-wrap,
+.full-player-overlay.lyrics-full .full-seek-times,
+.full-player-overlay.lyrics-full .player-tab-pills { display: none; }
 .full-player-overlay.lyrics-full #fullArtist { display: none; }
 .full-player-overlay.lyrics-full ~ .up-next-sheet { display: none; }
+.full-player-overlay.lyrics-full .sound-mode { margin-top: 10px; }
+.full-player-overlay.lyrics-full .sound-mode-menu { top: auto; bottom: calc(100% + 10px); transform-origin: bottom center; }
 
 .ytm-art-overlay-tools { position: absolute; z-index: 2; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity var(--dur-fast); }
 .ytm-art-tool-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 50%; background: rgba(0,0,0,.68); color: #fff; font-size: 16px; }
@@ -157,7 +172,7 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .queue-panel-head h3 { min-width: 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.3; }
 #clearQueueBtn { flex: 0 0 auto; min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: transparent; color: var(--text-sub); font-size: 12px; }
 #clearQueueBtn:hover { border-color: var(--accent); color: var(--text); }
-.up-next-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 calc(16px + var(--safe-bottom)); scrollbar-width: thin; overscroll-behavior: contain; }
+#upNextList { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 0 calc(16px + var(--safe-bottom)); scrollbar-width: thin; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 .up-next-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; padding: 8px; border-bottom: 1px solid var(--line); border-radius: var(--radius-xs); }
 .up-next-row:hover { background: var(--hover); }
 .up-next-row.dragging-row { opacity: .5; background: var(--accent-soft); }
@@ -196,13 +211,20 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
   #fullTitle { font-size: 28px; text-align: center; }
   #fullArtist { font-size: 15px; text-align: center; }
   .full-player-meta .like-btn, .youtube-mode-badge, .full-seek-slider-wrap, .full-seek-times, .full-controls { display: none; }
-  .full-player-overlay.lyrics-full { right: 0; padding-bottom: 20px; }
-  .full-player-overlay.lyrics-full .full-player-stage { flex-direction: row; align-items: center; justify-content: center; gap: clamp(24px, 4vw, 56px); flex: 1 1 auto; max-width: 1100px; }
-  .full-player-overlay.lyrics-full .full-player-art { width: min(32%, 280px); margin: 0; }
-  .full-player-overlay.lyrics-full .inline-lyrics { flex: 1 1 520px; height: min(58vh, 560px); }
-  .full-player-overlay.lyrics-full .full-seek-slider-wrap,
-  .full-player-overlay.lyrics-full .full-seek-times { display: flex; }
-  .full-player-overlay.lyrics-full .player-tab-pills { display: flex; }
+  /* Desktop full-screen lyrics: cover, title and sound version in the left
+     column, lyrics on the right. The stage and body lose their boxes so
+     their children sit directly in this grid; the top row keeps the
+     player's header controls. */
+  .full-player-overlay.lyrics-full { right: 0; display: grid; grid-template-columns: minmax(0, min(40vw, 440px)) minmax(0, 1fr); grid-template-areas: "art lyrics" "meta lyrics" "version lyrics"; align-content: center; align-items: center; justify-content: center; column-gap: clamp(24px, 4vw, 56px); row-gap: 12px; padding: 96px 32px 32px; }
+  .full-player-overlay.lyrics-full .full-player-stage,
+  .full-player-overlay.lyrics-full .full-player-body { display: contents; }
+  .full-player-overlay.lyrics-full .full-player-stage .full-player-art { grid-area: art; align-self: end; justify-self: center; flex: 0 0 auto; width: min(100%, 42vh, 400px); max-width: 100%; margin: 0; }
+  .full-player-overlay.lyrics-full .full-player-meta { position: relative; z-index: 2; grid-area: meta; display: block; width: 100%; text-align: center; }
+  .full-player-overlay.lyrics-full .full-meta-main { justify-content: center; }
+  .full-player-overlay.lyrics-full #fullTitle { text-align: center; }
+  .full-player-overlay.lyrics-full .sound-mode { grid-area: version; justify-content: center; width: 100%; margin-top: 0; }
+  .full-player-overlay.lyrics-full .inline-lyrics { grid-area: lyrics; align-self: stretch; width: 100%; height: auto; min-height: 0; contain: size; }
+  .player-tab-pills { display: none; }
   .up-next-sheet { z-index: 501; top: 0; right: 0; bottom: var(--np-bar-h); left: auto; width: var(--np-queue-w); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--surface-1); box-shadow: none; transform: translateX(100%); }
   .up-next-sheet.active { transform: none; opacity: 1; visibility: visible; pointer-events: auto; }
   .sheet-drag-handle { display: none; }

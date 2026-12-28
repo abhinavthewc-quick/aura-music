@@ -220,7 +220,7 @@ function renderSmartPlaylistPage(host: HTMLElement, smart: SmartPlaylist): void 
       <h2 class="pl-name">${esc(smart.title)}</h2>
       <p class="pl-pill">${esc(smartPlaylistMeta(smart))}</p>
       <div class="pl-actions">
-        <button type="button" class="pl-action-save" data-save-smart aria-label="Save ${esc(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-bookmark" aria-hidden="true"></i><span>Save</span></button>
+        <button type="button" class="pl-action-save" data-save-smart aria-label="Save ${esc(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span></button>
         <button type="button" class="pl-action-play" data-play-smart aria-label="Play ${esc(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
         <button type="button" class="pl-action-round" data-shuffle-smart aria-label="Shuffle ${esc(smart.title)}" title="Shuffle" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
         <button type="button" class="pl-action-round" data-share-smart aria-label="Share ${esc(smart.title)}" title="Share" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
