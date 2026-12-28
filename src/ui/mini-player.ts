@@ -1,6 +1,6 @@
 import { toast } from '../core/dom';
 import { toggleFavorite } from '../features/library';
-import { auraYTPlayer, auraYTPlayerReady, openPlayerSheet } from '../features/player';
+import { auraYTPlayer, auraYTPlayerReady, openPlayerSheet, refreshPlayerLyrics } from '../features/player';
 import { playPrevious, renderUpNext, syncPlaybackShuffle } from '../features/queue';
 import { auraSettings } from '../features/settings';
 import { state } from '../core/state';
@@ -23,6 +23,10 @@ import { state } from '../core/state';
     if (trackOpen && mq.matches && (!wasTrackOpen || !wasDesktop)) {
       const selected = $('upNextSheet')?.dataset.tab;
       openPlayerSheet(selected === 'queue' || selected === 'related' ? selected : 'lyrics');
+    }
+    if (trackOpen && !mq.matches && (!wasTrackOpen || wasDesktop)) {
+      /* Phones do not open the side sheet, so the image-area lyrics load here. */
+      try{ refreshPlayerLyrics(); }catch(e){}
     }
     wasTrackOpen = trackOpen; wasDesktop = mq.matches;
     if(trackOpen && mq.matches){ try{ renderUpNext(); }catch(e){} }
@@ -110,6 +114,39 @@ import { state } from '../core/state';
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
 
+  /* Playback clock: the YouTube iframe when it owns playback, otherwise the
+     audio element. Both the wave and seeking use this one source. */
+  function playbackClock(){
+    const yt = auraYTPlayer;
+    if(yt && auraYTPlayerReady){
+      try{
+        const t = Number(yt.getCurrentTime()) || 0;
+        let d = Number(yt.getDuration()) || 0;
+        if(!isFinite(d) || d <= 0){
+          const song = state.songs[state.currentIndex];
+          d = Number(song?.duration) || 0;
+        }
+        return { t: isFinite(t) && t > 0 ? t : 0, d: isFinite(d) && d > 0 ? d : 0, yt: true };
+      }catch(e){}
+    }
+    const audio = state.audio;
+    const d = isFinite(audio?.duration) && audio.duration > 0 ? audio.duration : 0;
+    const t = isFinite(audio?.currentTime) && audio.currentTime > 0 ? audio.currentTime : 0;
+    return { t, d, yt: false };
+  }
+  function seekPlayback(seconds){
+    const yt = auraYTPlayer;
+    if(yt && auraYTPlayerReady){
+      try{ yt.seekTo(Math.max(0, seconds), true); return true; }catch(e){}
+    }
+    const audio = state.audio;
+    if(audio && isFinite(audio.duration) && audio.duration > 0){
+      audio.currentTime = Math.max(0, Math.min(audio.duration, seconds));
+      return true;
+    }
+    return false;
+  }
+
   function fullWaveRender(now){
     const dt = (now - fullLastTs) / 1000;
     fullLastTs = now;
@@ -121,9 +158,7 @@ import { state } from '../core/state';
       fullWaveSvg.setAttribute('viewBox', `0 0 ${fullWidth} 28`);
     }
 
-    const audio = state.audio;
-    const dur = isFinite(audio?.duration) ? audio.duration : 0;
-    const t = isFinite(audio?.currentTime) ? audio.currentTime : 0;
+    const { t, d: dur } = playbackClock();
     const p = dur > 0 ? Math.min(1, Math.max(0, t / dur)) : 0;
     const x = Math.max(3, p * fullWidth);
     const W = fullWidth;
@@ -157,14 +192,15 @@ import { state } from '../core/state';
 
   function fullWaveSeekAt(clientX){
     const rect = fullWave.getBoundingClientRect();
-    if(rect.width <= 0 || !isFinite(state.audio?.duration) || state.audio.duration <= 0) return;
+    const { d: dur } = playbackClock();
+    if(rect.width <= 0 || dur <= 0) return;
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    state.audio.currentTime = ratio * state.audio.duration;
+    seekPlayback(ratio * dur);
   }
 
   if(fullWave){
     fullWave.addEventListener('pointerdown', (e) => {
-      if(!state.audio || !isFinite(state.audio.duration) || state.audio.duration <= 0) return;
+      if(playbackClock().d <= 0) return;
       fullDragging = true;
       fullWave.setPointerCapture(e.pointerId);
       fullWaveSeekAt(e.clientX);
@@ -173,16 +209,18 @@ import { state } from '../core/state';
     fullWave.addEventListener('pointerup', () => { fullDragging = false; });
     fullWave.addEventListener('pointercancel', () => { fullDragging = false; });
     fullWave.addEventListener('keydown', (e) => {
-      if(!state.audio || !isFinite(state.audio.duration) || state.audio.duration <= 0) return;
+      const { t, d: dur } = playbackClock();
+      if(dur <= 0) return;
       const step = e.shiftKey ? 60 : 5;
-      if(e.key === 'ArrowLeft'){ e.preventDefault(); state.audio.currentTime = Math.max(0, state.audio.currentTime - step); }
-      else if(e.key === 'ArrowRight'){ e.preventDefault(); state.audio.currentTime = Math.min(state.audio.duration, state.audio.currentTime + step); }
+      if(e.key === 'ArrowLeft'){ e.preventDefault(); seekPlayback(Math.max(0, t - step)); }
+      else if(e.key === 'ArrowRight'){ e.preventDefault(); seekPlayback(Math.min(dur, t + step)); }
     });
     requestAnimationFrame(fullWaveRender);
   }
 
   /* Keep the full player and the mini bar on the same playing flag. */
   function syncFullPlaying(){
+    if(auraYTPlayer && auraYTPlayerReady){ fullIsPlaying = !!state.isPlaying; return; }
     const audio = state.audio;
     fullIsPlaying = !!(audio && isFinite(audio.duration) && audio.duration > 0 && !audio.paused && !audio.ended);
   }
@@ -259,21 +297,22 @@ import { state } from '../core/state';
     updateMiniProgressFromPointer(e);
   }
   function updateMiniProgressFromPointer(e){
-    if(!miniProgressDash || !state.audio || !isFinite(state.audio.duration) || state.audio.duration <= 0) return;
+    if(!miniProgressDash) return;
+    const { d: dur } = playbackClock();
+    if(dur <= 0) return;
     const rect = miniProgressDash.getBoundingClientRect();
     if(rect.width <= 0) return;
     const x = Math.max(0, Math.min(rect.width, (e.clientX || 0) - rect.left));
     const pct = Math.max(0, Math.min(100, (x / rect.width) * 100));
-    if(state.audio.duration){
-      state.audio.currentTime = (pct / 100) * state.audio.duration;
-    }
+    seekPlayback((pct / 100) * dur);
   }
   /* Optional: tap/drag the bottom-edge progress line to seek. stopPropagation
      on every event keeps the taps from opening the full player or touching the
      pause/next buttons above the line. */
   if(edgeHost){
     const edgeSeek = e => {
-      if(!state.audio || !isFinite(state.audio.duration) || state.audio.duration <= 0) return;
+      const { d: dur } = playbackClock();
+      if(dur <= 0) return;
       const rect = edgeHost.getBoundingClientRect();
       if(rect.width <= 0) return;
       const x = Math.max(0, Math.min(rect.width, (e.clientX || 0) - rect.left));
@@ -282,7 +321,7 @@ import { state } from '../core/state';
         edgeFill.style.transition = 'none';
         edgeFill.style.transform = `scaleX(${pct / 100})`;
       }
-      state.audio.currentTime = (pct / 100) * state.audio.duration;
+      seekPlayback((pct / 100) * dur);
     };
     edgeHost.addEventListener('pointerdown', e => {
       e.stopPropagation(); e.preventDefault();

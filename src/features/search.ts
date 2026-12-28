@@ -100,14 +100,33 @@ function normalizeWebItem(raw: any): WebResult | null {
   let durationSeconds = Number(raw.durationSeconds ?? raw.duration);
   if (!Number.isFinite(durationSeconds) || durationSeconds < 0) durationSeconds = 0;
   const duration = typeof raw.duration === 'string' && raw.duration.includes(':') ? raw.duration : (durationSeconds ? formatSeconds(durationSeconds) : '');
-  const thumbnail = String(raw.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`);
+  const thumbnail = String(raw.thumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`);
   return { videoId, title, artist, duration, durationSeconds, thumbnail };
+}
+
+/* With an empty library there are no songs to list, so YouTube results move
+   to the top of the search panel. With songs they stay below the list. */
+function positionWebSearchSection(): void {
+  const panel = $('homeSearchResults');
+  const web = $('webSearchSection');
+  if (!panel || !web) return;
+  if (!state.songs.length) {
+    if (panel.firstElementChild !== web) panel.insertBefore(web, panel.firstElementChild);
+    return;
+  }
+  const more = $('searchMoreBtn');
+  if (more) {
+    if (web.previousElementSibling !== more || web.parentElement !== panel) more.after(web);
+  } else if (panel.lastElementChild !== web) {
+    panel.appendChild(web);
+  }
 }
 
 function renderWebResults(): void {
   const section = $('webSearchSection');
   if (!section) return;
   section.hidden = webState === 'idle' && !webResults.length;
+  positionWebSearchSection();
   const label = $('webSearchLabel'), status = $('webSearchStatus'), list = $('webResultsList');
   if (!label || !status || !list) return;
   if (webState === 'loading') {
@@ -124,7 +143,7 @@ function renderWebResults(): void {
   }
   if (webState === 'done') {
     label.textContent = `From YouTube · ${webResults.length} result${webResults.length === 1 ? '' : 's'}`;
-    status.textContent = webResults.length ? 'Not in your library. Plays from YouTube, then returns to your library.' : 'No videos found for this search.';
+    status.textContent = webResults.length ? 'Plays from YouTube.' : 'No videos found for this search.';
     list.innerHTML = webResults.map((result) => `<div class="song-item web-result-item">
       <button type="button" class="song-info" data-web-video-id="${escapeAttr(result.videoId)}" aria-label="Play ${escapeAttr(result.title)} on YouTube">
         <img src="${escapeAttr(result.thumbnail)}" alt="" loading="lazy" decoding="async">
@@ -267,13 +286,23 @@ function renderResults(): void {
   const host = $('searchResultsList');
   if (!host) return;
   if (!currentResults.length) {
-    host.innerHTML = state.catalogLoading
-      ? stateHTML('noresults', 'Still loading your library…', 'Results appear as soon as the catalogue finishes loading.')
-      : stateHTML(
-        'noresults',
-        'No matches in your library',
-        'Try a title, artist, album, or film already available in Aura Music — or pick a YouTube result below.',
-      );
+    const emptyLibrary = !state.songs.length;
+    const typing = Boolean(normalized(($('searchTabInput') as HTMLInputElement | null)?.value));
+    if (emptyLibrary) {
+      /* No library yet: no "no matches" notice. Searching opens YouTube
+         results at the top; an empty query invites a YouTube search. */
+      host.innerHTML = typing
+        ? ''
+        : stateHTML('noresults', 'Search YouTube', 'Type a song or artist name to find videos on YouTube.');
+    } else {
+      host.innerHTML = state.catalogLoading
+        ? stateHTML('noresults', 'Still loading your library…', 'Results appear as soon as the catalogue finishes loading.')
+        : stateHTML(
+          'noresults',
+          'No matches in your library',
+          'Try a title, artist, album, or film already available in Aura Music — or pick a YouTube result below.',
+        );
+    }
     renderedCount = 0;
     updateMoreButton();
     return;
@@ -303,12 +332,17 @@ export function applySearch(): void {
   visibleCount = Math.max(Math.min(PAGE_SIZE, currentResults.length), keepCount);
   renderedCount = 0;
 
+  const libraryEmpty = !state.songs.length;
   const label = $('searchResultsLabel');
   if (label) {
     label.textContent = query
       ? `${currentResults.length} result${currentResults.length === 1 ? '' : 's'}`
       : categoryLabels[searchCategory];
   }
+  const resultsHead = label?.parentElement;
+  if (resultsHead) resultsHead.hidden = libraryEmpty && Boolean(query);
+  const browse = $('browseGrid');
+  if (browse) browse.hidden = libraryEmpty && Boolean(query);
 
   syncSearchChrome();
   syncCategoryChrome();
@@ -316,6 +350,7 @@ export function applySearch(): void {
   renderArtistMatches(query);
   if (query.length >= 2 && currentResults.length === 0) scheduleWebSearch(query);
   else clearWebSearch();
+  positionWebSearchSection();
 }
 
 /* Kept under its old name: other modules call it after a change that can

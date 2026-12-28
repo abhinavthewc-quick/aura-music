@@ -150,6 +150,25 @@ try {
     </div>
   </div>
 
+  <div class="sleep-modal" id="sleepTimerModal" role="dialog" aria-modal="true" aria-labelledby="sleepTimerTitle" aria-hidden="true">
+    <div class="sleep-card">
+      <h3 class="sleep-title" id="sleepTimerTitle">Sleep timer</h3>
+      <p class="sleep-value" id="sleepTimerValue">30 minutes</p>
+      <div class="sleep-slider-wrap">
+        <div class="sleep-dots" aria-hidden="true"></div>
+        <input class="sleep-range" id="sleepTimerRange" type="range" min="5" max="120" step="5" value="30" aria-label="Sleep timer minutes">
+      </div>
+      <button class="sleep-end-song" id="sleepTimerEndSongBtn" type="button" aria-pressed="false"><i class="fa-solid fa-music" aria-hidden="true"></i> End of song</button>
+      <div class="sleep-actions">
+        <button class="sleep-action sleep-reset" type="button" onclick="sleepTimerReset()">Reset</button>
+        <div class="sleep-actions-right">
+          <button class="sleep-action" type="button" onclick="closeSleepTimer()">Cancel</button>
+          <button class="sleep-action sleep-ok" type="button" onclick="sleepTimerOk()">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="playlist-modal" id="playlistModal" role="dialog" aria-modal="true" aria-labelledby="playlistModalTitle" aria-hidden="true">
     <div class="playlist-modal-card">
       <h3 class="playlist-modal-title" id="playlistModalTitle">New playlist</h3>
@@ -457,6 +476,7 @@ try {
       </section>
 
       <nav class="ytm-chips-bar home-topnav" id="ytmMoodChips" aria-label="Home sections">
+        <div class="home-chip-pill" id="homeChipPill" aria-hidden="true"></div>
         <button type="button" class="home-topnav-add" onclick="openPlaylistModal()" title="New playlist" aria-label="New playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
         <button type="button" class="ytm-chip active" data-mood="all" id="homeAllChip">All</button>
         <button type="button" class="ytm-chip" data-destination="albums" id="homeAlbumsChip">Albums</button>
@@ -508,6 +528,8 @@ try {
         </div>
         </div>
 
+<div class="home-smart" id="homeSmartPlaylists" hidden></div>
+
 <div class="quick-grid" id="quickGrid"></div>
 
         <div class="soundscape-card" onclick="openEffects()">
@@ -521,7 +543,6 @@ try {
             <h2 class="ytm-section-title">Quick picks</h2>
           </div>
           <div class="ytm-head-actions">
-            <button type="button" class="ytm-play-all-btn" id="quickRefreshBtn" title="Refresh quick picks" aria-label="Refresh quick picks"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Refresh</button>
             <button type="button" class="ytm-play-all-btn" id="quickPicksPlayAllBtn" onclick="shuffleAll()"><i class="fa-solid fa-play" style="font-size:11px;margin-right:6px"></i>Play all</button>
             <button type="button" class="ytm-nav-chevron" id="quickPrevBtn" title="Previous page" aria-label="Previous"><i class="fa-solid fa-chevron-left"></i></button>
             <button type="button" class="ytm-nav-chevron" id="quickNextBtn" title="Next page" aria-label="Next"><i class="fa-solid fa-chevron-right"></i></button>
@@ -719,6 +740,7 @@ try {
     </div>
 
     <div class="tab-content" id="tabLibrary">
+      <div class="home-ambient" aria-hidden="true"></div>
       <h2>Library</h2>
 
       <div class="lib-menu-group">
@@ -763,6 +785,7 @@ try {
     </div>
 
     <div class="tab-content" id="tabRadio">
+      <div class="home-ambient" aria-hidden="true"></div>
       <h2 class="radio-page-heading">Radio</h2>
 
       <div class="radio-segment-row">
@@ -831,6 +854,7 @@ try {
           <span class="audio-version-marker" aria-hidden="true"></span>
         </div>
         </div>
+        <button class="mini-icon-btn" id="miniSleepBtn" type="button" aria-label="Sleep timer" title="Sleep timer"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
         <button class="mini-icon-btn" id="miniLikeBtn" type="button" aria-label="Like" aria-pressed="false"><i class="fa-regular fa-heart"></i></button>
         <button class="mini-icon-btn" id="miniShuffleBtn" type="button" aria-label="Shuffle"><i class="fa-solid fa-shuffle"></i></button>
         <button class="mini-icon-btn" id="miniRepeatBtn" type="button" aria-label="Repeat off"><i class="fa-solid fa-repeat"></i></button>
@@ -877,15 +901,30 @@ try {
     <div class="full-player-header">
       <button class="full-header-control" id="closeFullPlayerBtn" type="button" aria-label="Close player"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
       <span class="full-header-now-playing-label">NOW PLAYING</span>
-      <button class="full-header-control" id="fullHeaderMenuBtn" type="button" aria-label="More track options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+      <div class="full-header-actions">
+        <button class="full-header-control" id="fullLyricsViewBtn" type="button" aria-label="Hide lyrics" aria-pressed="true" title="Show or hide lyrics"><i class="fa-solid fa-align-left" aria-hidden="true"></i></button>
+        <button class="full-header-control" id="fullHeaderMenuBtn" type="button" aria-label="More track options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+      </div>
     </div>
-    <div class="full-player-art" id="fullPlayerArt">
-      <img id="fullImg" src="" alt="" decoding="async">
+    <div class="yt-view-toggle" id="ytViewToggle" role="tablist" aria-label="YouTube playback mode" hidden>
+      <button type="button" role="tab" class="yt-view-btn active" data-yt-view="song" aria-selected="true"><i class="fa-solid fa-music" aria-hidden="true"></i> Song</button>
+      <button type="button" role="tab" class="yt-view-btn" data-yt-view="video" aria-selected="false"><i class="fa-solid fa-video" aria-hidden="true"></i> Video</button>
+    </div>
+    <div class="full-player-stage" id="fullPlayerStage">
+      <div class="full-player-art" id="fullPlayerArt">
+        <img id="fullImg" src="" alt="" decoding="async">
+      </div>
+      <div class="inline-lyrics" id="inlineLyrics" hidden>
+        <div class="inline-lyrics-source" id="inlineLyricsSource">Lyrics</div>
+        <div class="inline-lyrics-viewport" id="inlineLyricsViewport">
+          <div class="inline-lyrics-track" id="inlineLyricsTrack"></div>
+        </div>
+      </div>
     </div>
     <div class="youtube-mode-badge" id="youtubeModeBadge">Official YouTube player • playing inside AURA</div>
     <div class="full-player-body">
       <div class="full-player-meta">
-        <div><div id="fullTitle" class="full-track-title">Track</div><div id="fullArtist" class="full-track-artist">Artist</div></div>
+        <div class="full-meta-main"><img id="fullMetaThumb" class="full-meta-thumb" src="" alt="" decoding="async"><div><div id="fullTitle" class="full-track-title">Track</div><div id="fullArtist" class="full-track-artist">Artist</div></div></div>
         <button class="like-btn" id="fullLikeBtn" type="button" aria-label="Like current song" aria-pressed="false"><i class="fa-regular fa-heart"></i></button>
       </div>
       <div class="sound-mode" id="fullVersionControl" hidden>
@@ -918,6 +957,7 @@ try {
         <button type="button" class="full-ctrl-btn play-btn" id="fullPlayBtn" aria-label="Play"><i class="fa-solid fa-play" id="fullPlayIcon"></i></button>
         <button class="full-ctrl-btn" id="fullNextBtn" type="button" aria-label="Next track"><i class="fa-solid fa-forward-step"></i></button>
         <button class="full-ctrl-btn" id="repeatBtn" type="button" aria-label="Repeat"><i class="fa-solid fa-repeat"></i></button>
+        <button class="full-ctrl-btn" id="sleepTimerBtn" type="button" aria-label="Sleep timer" aria-haspopup="dialog" aria-controls="sleepTimerModal" title="Sleep timer"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
       </div>
       <div class="player-tab-pills" id="playerTabPills">
         <button class="player-tab-pill active" id="playerTabLyricsBtn" type="button" aria-label="Lyrics" onclick="openPlayerSheet('lyrics')">

@@ -12,6 +12,7 @@ import {
   closeSearch, goToSearchCategory, openSearch, runSearchChip,
 } from './features/search';
 import { renderAuraPicks, resumeLastPlayed, shuffleAll } from './features/home';
+import { closeSleepTimer, openSleepTimer, sleepTimerOk, sleepTimerReset } from './features/sleep-timer';
 import {
   changeProfileName, closeHelp, logoutUser, openHelp, openSettings,
 } from './features/settings';
@@ -44,6 +45,7 @@ Object.assign(globalThis, {
   setLibView, toggleFavorite, toggleStatsPanel,
   goToSearchCategory, runSearchChip, openSearch, closeSearch,
   renderAuraPicks, resumeLastPlayed, shuffleAll,
+  openSleepTimer, closeSleepTimer, sleepTimerReset, sleepTimerOk,
   changeProfileName, closeHelp, logoutUser, openHelp, openSettings,
   openAbout, openEffects, openRadioEffectsTab, setRadioSegment, toggleAmbientLayer,
   openArtist, shuffleArtist,

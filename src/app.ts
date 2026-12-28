@@ -20,6 +20,7 @@ installUserSync();
    presence). They follow the core imports so the module graph evaluates in the
    same order it did when the entry imported them directly. */
 import './expose';
+import './features/sleep-timer';
 import './ui/mini-player';
 import './ui/marquee';
 import './features/playlists';

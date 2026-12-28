@@ -35,7 +35,9 @@ export interface ProviderDefinition {
   priority: number;
 }
 
-/* 16-Stage Provider Priority Chain matching BetterLyrics specification */
+/* 16 lyric sources, all enabled by default. Every source is asked at the same
+   time and the best-ranked answer wins, so a song gets lyrics from LRCLib,
+   Musixmatch, Better Lyrics or whichever source has them first. */
 export const DEFAULT_PROVIDERS: ProviderDefinition[] = [
   { id: 'betterlyrics_syllable', name: 'Better Lyrics', syncType: 'Syllable', enabled: true, priority: 1 },
   { id: 'unison_syllable', name: 'Unison', syncType: 'Syllable', enabled: true, priority: 2 },
@@ -67,6 +69,10 @@ let alignMode: 'left' | 'center' = 'left';
 
 export const lyricsCache = new Map<string, ParsedLyrics | null>();
 let activeLyricsRequestId = 0;
+/* Lyrics in the large player's image area (inline view). */
+let inlineLyricsEnabled = true;
+try { inlineLyricsEnabled = localStorage.getItem('auraLyricsInPlayer') !== '0'; } catch (_) {}
+let inlineActiveIdx = -1;
 let userIsScrolling = false;
 let userScrollTimeout: any = null;
 let isProgrammaticScroll = false;
@@ -178,17 +184,29 @@ export function getTrackKey(rawTitle: string, rawArtist: string): string {
   return `${cleanTitle}__${cleanArtist}`.toLowerCase();
 }
 
+const PROVIDER_STORE_KEY = 'aura_lyrics_providers_v3';
+
 function loadConfiguredProviders(): ProviderDefinition[] {
+  const defaults = DEFAULT_PROVIDERS.map(p => ({ ...p, enabled: true }));
   try {
-    const raw = localStorage.getItem('aura_lyrics_providers_v2');
+    const raw = localStorage.getItem(PROVIDER_STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length === DEFAULT_PROVIDERS.length) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        const saved = new Map<string, any>(
+          parsed.filter((p: any) => p && typeof p.id === 'string').map((p: any) => [p.id, p]),
+        );
+        /* Every source stays on unless the listener turned that one off. Old
+           saved lists that held only Musixmatch are ignored, so the default
+           is always the full set. */
+        return defaults.map(p => {
+          const old = saved.get(p.id);
+          return old && typeof old.enabled === 'boolean' ? { ...p, enabled: old.enabled } : p;
+        });
       }
     }
   } catch (_) {}
-  return DEFAULT_PROVIDERS.map(p => ({ ...p }));
+  return defaults;
 }
 
 /* Curated multi-tier fallback lyrics for key regional hits and demos */
@@ -722,7 +740,7 @@ export function prepareLyricsForNewSong(rawTitle: string, rawArtist: string, vid
       <div class="bl-lyrics-loading">
         <div class="bl-search-indicator">
           <span class="bl-search-pulse"></span>
-          <span>Searching for synced lyrics…</span>
+          <span>Searching all lyric sources…</span>
         </div>
         <div class="bl-skeleton-wrap" aria-hidden="true">
           <div class="bl-skeleton-line short"></div>
@@ -734,10 +752,12 @@ export function prepareLyricsForNewSong(rawTitle: string, rawArtist: string, vid
       </div>
     `;
   }
+  renderInlineLyrics(null, true);
+  refreshInlineLyricsVisibility(true);
 
   const statusText = $('blStatusText');
   if (statusText) {
-    statusText.textContent = 'Searching for synced lyrics…';
+    statusText.textContent = 'Searching all lyric sources…';
   }
 }
 
@@ -782,75 +802,87 @@ export async function fetchLyricsForTrack(rawTitle: string, rawArtist: string, d
     return null;
   }
 
-  // Iterate through enabled providers in priority order
-  const activeProviders = providers.filter(p => p.enabled);
-  for (const p of activeProviders) {
-    if (reqId !== activeLyricsRequestId) return null;
+  // Ask every enabled source at the same time; the best-ranked answer wins.
+  const activeProviders = providers
+    .filter(p => p.enabled)
+    .sort((a, b) => a.priority - b.priority);
+  const found: { best: ParsedLyrics | null; priority: number } = { best: null, priority: Infinity };
 
-    let result: ParsedLyrics | null = null;
-    switch (p.id) {
-      case 'betterlyrics_syllable':
-        result = await fetchBetterLyricsSyllable(cleanArtist, cleanTitle);
-        break;
-      case 'unison_syllable':
-        result = await fetchUnisonSyllable(cleanArtist, cleanTitle);
-        break;
-      case 'binilyrics_syllable':
-        result = await fetchBiniLyricsSyllable(cleanArtist, cleanTitle);
-        break;
-      case 'unison_word':
-        result = await fetchUnisonWord(cleanArtist, cleanTitle);
-        break;
-      case 'betterlyrics_portato':
-        result = await fetchBetterLyricsPortato(cleanArtist, cleanTitle);
-        break;
-      case 'musixmatch_word':
-        result = await fetchMusixmatchWord(cleanArtist, cleanTitle);
-        break;
-      case 'betterlyrics_line':
-        result = await fetchBetterLyricsLine(cleanArtist, cleanTitle);
-        break;
-      case 'unison_line':
-        result = await fetchUnisonLine(cleanArtist, cleanTitle);
-        break;
-      case 'youtube_captions':
-        result = await fetchYouTubeCaptions(videoId, cleanTitle, cleanArtist);
-        break;
-      case 'binilyrics_line':
-        result = await fetchBiniLyricsLine(cleanArtist, cleanTitle);
-        break;
-      case 'lrclib_line':
-        result = await fetchLRCLibLine(cleanArtist, cleanTitle, duration);
-        break;
-      case 'betterlyrics_legato':
-        result = await fetchBetterLyricsLegato(cleanArtist, cleanTitle);
-        break;
-      case 'musixmatch_line':
-        result = await fetchMusixmatchLine(cleanArtist, cleanTitle);
-        break;
-      case 'youtube_unsynced':
-        result = await fetchYouTubeUnsynced(videoId, cleanTitle, cleanArtist);
-        break;
-      case 'unison_unsynced':
-        result = await fetchUnisonUnsynced(cleanArtist, cleanTitle);
-        break;
-      case 'lrclib_unsynced':
-        result = await fetchLRCLibUnsynced(cleanArtist, cleanTitle, duration);
-        break;
-    }
-
-    if (result && result.lines.length > 0) {
-      lyricsCache.set(key, result);
-      if (reqId === activeLyricsRequestId) {
-        return result;
+  if (activeProviders.length) {
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      let timer = 0;
+      const pending = new Set(activeProviders.map(p => p.id));
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      /* Do not wait forever for a slow source: the best answer so far is kept. */
+      timer = window.setTimeout(finish, 6500);
+      const checkDone = () => {
+        if (found.best) {
+          /* Done once no still-pending source could outrank the best result. */
+          const betterPending = activeProviders.some(q => pending.has(q.id) && q.priority < found.priority);
+          if (!betterPending) finish();
+        } else if (!pending.size) {
+          finish();
+        }
+      };
+      for (const p of activeProviders) {
+        void runProvider(p, cleanArtist, cleanTitle, duration, videoId)
+          .then((result) => {
+            pending.delete(p.id);
+            if (result && result.lines.length > 0 && p.priority < found.priority) {
+              found.best = result;
+              found.priority = p.priority;
+            }
+            checkDone();
+          })
+          .catch(() => {
+            pending.delete(p.id);
+            checkDone();
+          });
       }
-      return null;
-    }
+    });
+  }
+
+  if (reqId !== activeLyricsRequestId) return null;
+  if (found.best) {
+    lyricsCache.set(key, found.best);
+    return found.best;
   }
 
   lyricsCache.set(key, null);
-  if (reqId === activeLyricsRequestId) {
-    return null;
+  return null;
+}
+
+/* Runs one lyric source. Each source has its own timeout inside its handler. */
+async function runProvider(
+  p: ProviderDefinition,
+  artist: string,
+  title: string,
+  duration?: number,
+  videoId?: string,
+): Promise<ParsedLyrics | null> {
+  switch (p.id) {
+    case 'betterlyrics_syllable': return fetchBetterLyricsSyllable(artist, title);
+    case 'unison_syllable': return fetchUnisonSyllable(artist, title);
+    case 'binilyrics_syllable': return fetchBiniLyricsSyllable(artist, title);
+    case 'unison_word': return fetchUnisonWord(artist, title);
+    case 'betterlyrics_portato': return fetchBetterLyricsPortato(artist, title);
+    case 'musixmatch_word': return fetchMusixmatchWord(artist, title);
+    case 'betterlyrics_line': return fetchBetterLyricsLine(artist, title);
+    case 'unison_line': return fetchUnisonLine(artist, title);
+    case 'youtube_captions': return fetchYouTubeCaptions(videoId, title, artist);
+    case 'binilyrics_line': return fetchBiniLyricsLine(artist, title);
+    case 'lrclib_line': return fetchLRCLibLine(artist, title, duration);
+    case 'betterlyrics_legato': return fetchBetterLyricsLegato(artist, title);
+    case 'musixmatch_line': return fetchMusixmatchLine(artist, title);
+    case 'youtube_unsynced': return fetchYouTubeUnsynced(videoId, title, artist);
+    case 'unison_unsynced': return fetchUnisonUnsynced(artist, title);
+    case 'lrclib_unsynced': return fetchLRCLibUnsynced(artist, title, duration);
   }
   return null;
 }
@@ -866,6 +898,8 @@ export function renderLyrics(lyrics: ParsedLyrics | null, containerId = 'fullPla
   if (!container) return;
   currentLyrics = lyrics;
   activeIndex = -1;
+  renderInlineLyrics(lyrics);
+  refreshInlineLyricsVisibility();
 
   const statusText = $('blStatusText');
   if (statusText) {
@@ -1042,9 +1076,12 @@ const LYRICS_FRAME_MS = 33;
 
 function lyricsPanelVisible(): boolean {
   const sheet = document.getElementById('upNextSheet');
-  if (!sheet || !sheet.classList.contains('active')) return false;
   const panel = document.getElementById('ytmLyricsPanel');
-  return !!panel && !panel.hidden && (sheet.dataset.tab || 'lyrics') === 'lyrics';
+  const sheetVisible = !!sheet && sheet.classList.contains('active') && !!panel && !panel.hidden && (sheet.dataset.tab || 'lyrics') === 'lyrics';
+  if (sheetVisible) return true;
+  const overlay = document.getElementById('fullPlayerOverlay');
+  const inline = document.getElementById('inlineLyrics');
+  return !!overlay && overlay.classList.contains('active') && !!inline && !inline.hidden;
 }
 
 export function startLyricsSyncLoop() {
@@ -1103,6 +1140,9 @@ function observeLyricsVisibility() {
   const observer = new MutationObserver(sync);
   observer.observe(sheet,{attributes:true,attributeFilter:['class','data-tab']});
   observer.observe(panel,{attributes:true,attributeFilter:['hidden']});
+  const overlay = $('fullPlayerOverlay'), inline = $('inlineLyrics');
+  if (overlay) observer.observe(overlay,{attributes:true,attributeFilter:['class']});
+  if (inline) observer.observe(inline,{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',sync);
   sync();
 }
@@ -1113,6 +1153,131 @@ if (typeof document !== 'undefined') {
   } else {
     observeLyricsVisibility();
   }
+}
+
+/* ---------- Inline lyrics in the large player's image area ---------- */
+function inlineLyricsNode(id: string): HTMLElement | null {
+  return typeof document === 'undefined' ? null : document.getElementById(id);
+}
+
+function setInlineLyricsVisibility(show: boolean): void {
+  const host = inlineLyricsNode('inlineLyrics');
+  const overlay = inlineLyricsNode('fullPlayerOverlay');
+  if (!host || !overlay) return;
+  host.hidden = !show;
+  overlay.classList.toggle('inline-lyrics-on', show);
+}
+
+function refreshInlineLyricsVisibility(forceShow = false): void {
+  const overlay = inlineLyricsNode('fullPlayerOverlay');
+  const ytVideo = !!overlay?.classList.contains('yt-video-view');
+  const has = !!(currentLyrics && currentLyrics.lines.length);
+  setInlineLyricsVisibility(inlineLyricsEnabled && !ytVideo && (has || forceShow));
+  const btn = inlineLyricsNode('fullLyricsViewBtn');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(inlineLyricsEnabled));
+    btn.setAttribute('aria-label', inlineLyricsEnabled ? 'Hide lyrics' : 'Show lyrics');
+  }
+  if (has || forceShow) requestAnimationFrame(() => centerInlineLyric(false));
+}
+
+export function refreshInlineLyrics(): void {
+  refreshInlineLyricsVisibility(true);
+}
+
+export function setInlineLyricsEnabled(enabled: boolean): void {
+  inlineLyricsEnabled = enabled;
+  try { localStorage.setItem('auraLyricsInPlayer', enabled ? '1' : '0'); } catch (_) {}
+  refreshInlineLyricsVisibility();
+}
+
+function renderInlineLyrics(lyrics: ParsedLyrics | null, loading = false): void {
+  const source = inlineLyricsNode('inlineLyricsSource');
+  const track = inlineLyricsNode('inlineLyricsTrack');
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  if (!source || !track || !viewport) return;
+  inlineActiveIdx = -1;
+  viewport.classList.remove('unsynced');
+  viewport.scrollTop = 0;
+  track.style.transition = 'none';
+  track.style.transform = '';
+  if (loading) {
+    source.textContent = 'Searching for lyrics…';
+    track.innerHTML = '<div class="inline-lyrics-note">Finding lyrics for this song…</div>';
+    return;
+  }
+  if (!lyrics || !lyrics.lines.length) {
+    source.textContent = 'Lyrics';
+    track.innerHTML = '<div class="inline-lyrics-note">Lyrics not available for this song.</div>';
+    return;
+  }
+  const provider = lyrics.provider.replace(/\s*\(.*\)/, '').trim() || 'the web';
+  source.textContent = `Lyrics from ${provider}`;
+  if (!lyrics.isSynced) viewport.classList.add('unsynced');
+  track.innerHTML = lyrics.lines.map((line, idx) =>
+    `<div class="il-line${line.words?.length ? ' has-word-sync' : ''}" data-inline-idx="${idx}" data-time="${line.time}">${escapeHtml(line.text)}</div>`
+  ).join('');
+  const cur = playbackSeconds() + syncOffset;
+  let active = -1;
+  if (lyrics.isSynced) {
+    for (let i = 0; i < lyrics.lines.length; i++) {
+      if (cur >= lyrics.lines[i].time) active = i; else break;
+    }
+  }
+  inlineActiveIdx = active;
+  markInlineLyricLines(active);
+  requestAnimationFrame(() => centerInlineLyric(false));
+}
+
+function playbackSeconds(): number {
+  const yt = (window as any).auraYTPlayer;
+  if (yt && typeof yt.getCurrentTime === 'function') {
+    try {
+      const v = Number(yt.getCurrentTime());
+      if (Number.isFinite(v) && v > 0) return v;
+    } catch (_) {}
+  }
+  try {
+    const v = currentPlaybackTime();
+    if (Number.isFinite(v) && v > 0) return v;
+  } catch (_) {}
+  return Number(state.audio?.currentTime) || 0;
+}
+
+function markInlineLyricLines(active: number): void {
+  const lines = document.querySelectorAll<HTMLElement>('#inlineLyricsTrack .il-line');
+  lines.forEach((el, idx) => {
+    el.classList.toggle('active', idx === active);
+    el.classList.toggle('past', active >= 0 && idx < active);
+    el.classList.toggle('near', active >= 0 && (idx === active + 1 || idx === active - 1));
+  });
+}
+
+function centerInlineLyric(smooth = true): void {
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  const track = inlineLyricsNode('inlineLyricsTrack');
+  if (!viewport || !track || viewport.classList.contains('unsynced')) return;
+  const active = track.querySelector<HTMLElement>('.il-line.active');
+  const height = viewport.clientHeight;
+  if (!active || height <= 0) {
+    track.style.transition = 'none';
+    track.style.transform = 'translateY(0)';
+    requestAnimationFrame(() => { track.style.transition = ''; });
+    return;
+  }
+  const y = height * 0.34 - (active.offsetTop + active.offsetHeight / 2);
+  track.style.transition = smooth ? '' : 'none';
+  track.style.transform = `translateY(${Math.round(y)}px)`;
+  if (!smooth) requestAnimationFrame(() => { track.style.transition = ''; });
+}
+
+function updateInlineLyricProgress(idx: number): void {
+  if (idx === inlineActiveIdx) return;
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  if (!viewport || viewport.classList.contains('unsynced')) return;
+  inlineActiveIdx = idx;
+  markInlineLyricLines(idx);
+  centerInlineLyric(true);
 }
 
 /* Real-Time Progress Tracker with Word-by-word / Syllable progressive wipe */
@@ -1129,6 +1294,8 @@ export function updateLyricsProgress(currentTime: number, containerId = 'fullPla
       break;
     }
   }
+
+  updateInlineLyricProgress(newIdx);
 
   // Cache container to avoid repeated DOM queries
   if (containerId !== lyricsContainerIdCache) {
@@ -1298,4 +1465,22 @@ if (typeof window !== 'undefined') {
   (window as any).resetSyncOffset = resetSyncOffset;
   (window as any).renderLyrics = renderLyrics;
   (window as any).prepareLyricsForNewSong = prepareLyricsForNewSong;
+  (window as any).refreshInlineLyrics = refreshInlineLyrics;
+  (window as any).setInlineLyricsEnabled = setInlineLyricsEnabled;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('#fullLyricsViewBtn')) {
+      setInlineLyricsEnabled(!inlineLyricsEnabled);
+      return;
+    }
+    const line = target.closest<HTMLElement>('#inlineLyricsTrack .il-line');
+    if (!line) return;
+    const viewport = inlineLyricsNode('inlineLyricsViewport');
+    if (viewport?.classList.contains('unsynced')) return;
+    (window as any).seekToLyric?.(Number(line.dataset.time) || 0);
+  });
 }
