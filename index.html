@@ -457,6 +457,7 @@ try {
       </section>
 
       <nav class="ytm-chips-bar home-topnav" id="ytmMoodChips" aria-label="Home sections">
+        <div class="home-chip-pill" id="homeChipPill" aria-hidden="true"></div>
         <button type="button" class="home-topnav-add" onclick="openPlaylistModal()" title="New playlist" aria-label="New playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
         <button type="button" class="ytm-chip active" data-mood="all" id="homeAllChip">All</button>
         <button type="button" class="ytm-chip" data-destination="albums" id="homeAlbumsChip">Albums</button>
@@ -508,6 +509,8 @@ try {
         </div>
         </div>
 
+<div class="home-smart" id="homeSmartPlaylists" hidden></div>
+
 <div class="quick-grid" id="quickGrid"></div>
 
         <div class="soundscape-card" onclick="openEffects()">
@@ -521,7 +524,6 @@ try {
             <h2 class="ytm-section-title">Quick picks</h2>
           </div>
           <div class="ytm-head-actions">
-            <button type="button" class="ytm-play-all-btn" id="quickRefreshBtn" title="Refresh quick picks" aria-label="Refresh quick picks"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Refresh</button>
             <button type="button" class="ytm-play-all-btn" id="quickPicksPlayAllBtn" onclick="shuffleAll()"><i class="fa-solid fa-play" style="font-size:11px;margin-right:6px"></i>Play all</button>
             <button type="button" class="ytm-nav-chevron" id="quickPrevBtn" title="Previous page" aria-label="Previous"><i class="fa-solid fa-chevron-left"></i></button>
             <button type="button" class="ytm-nav-chevron" id="quickNextBtn" title="Next page" aria-label="Next"><i class="fa-solid fa-chevron-right"></i></button>
@@ -877,15 +879,30 @@ try {
     <div class="full-player-header">
       <button class="full-header-control" id="closeFullPlayerBtn" type="button" aria-label="Close player"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
       <span class="full-header-now-playing-label">NOW PLAYING</span>
-      <button class="full-header-control" id="fullHeaderMenuBtn" type="button" aria-label="More track options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+      <div class="full-header-actions">
+        <button class="full-header-control" id="fullLyricsViewBtn" type="button" aria-label="Hide lyrics" aria-pressed="true" title="Show or hide lyrics"><i class="fa-solid fa-align-left" aria-hidden="true"></i></button>
+        <button class="full-header-control" id="fullHeaderMenuBtn" type="button" aria-label="More track options"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+      </div>
     </div>
-    <div class="full-player-art" id="fullPlayerArt">
-      <img id="fullImg" src="" alt="" decoding="async">
+    <div class="yt-view-toggle" id="ytViewToggle" role="tablist" aria-label="YouTube playback mode" hidden>
+      <button type="button" role="tab" class="yt-view-btn active" data-yt-view="song" aria-selected="true"><i class="fa-solid fa-music" aria-hidden="true"></i> Song</button>
+      <button type="button" role="tab" class="yt-view-btn" data-yt-view="video" aria-selected="false"><i class="fa-solid fa-video" aria-hidden="true"></i> Video</button>
+    </div>
+    <div class="full-player-stage" id="fullPlayerStage">
+      <div class="full-player-art" id="fullPlayerArt">
+        <img id="fullImg" src="" alt="" decoding="async">
+      </div>
+      <div class="inline-lyrics" id="inlineLyrics" hidden>
+        <div class="inline-lyrics-source" id="inlineLyricsSource">Lyrics</div>
+        <div class="inline-lyrics-viewport" id="inlineLyricsViewport">
+          <div class="inline-lyrics-track" id="inlineLyricsTrack"></div>
+        </div>
+      </div>
     </div>
     <div class="youtube-mode-badge" id="youtubeModeBadge">Official YouTube player • playing inside AURA</div>
     <div class="full-player-body">
       <div class="full-player-meta">
-        <div><div id="fullTitle" class="full-track-title">Track</div><div id="fullArtist" class="full-track-artist">Artist</div></div>
+        <div class="full-meta-main"><img id="fullMetaThumb" class="full-meta-thumb" src="" alt="" decoding="async"><div><div id="fullTitle" class="full-track-title">Track</div><div id="fullArtist" class="full-track-artist">Artist</div></div></div>
         <button class="like-btn" id="fullLikeBtn" type="button" aria-label="Like current song" aria-pressed="false"><i class="fa-regular fa-heart"></i></button>
       </div>
       <div class="sound-mode" id="fullVersionControl" hidden>

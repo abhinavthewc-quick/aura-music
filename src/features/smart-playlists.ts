@@ -29,7 +29,7 @@ const MOODS: MoodRule[] = [
   {
     key: 'feel-good', title: 'Feel Good Songs', subtitle: 'Mood · Uplifting',
     description: 'Light, happy songs picked from your library.',
-    words: /\b(feel[- ]?good|happy|sunshine|sunny|smile|smiles|joy|fun|funny|party|celebrat\w*|holiday|good vibes?|happiness|khush|kushi|santhosham|anand)\b|சந்தோஷ|குஷி|ಖುಷಿ|సంతోష/i,
+    words: /\b(feel[- ]?good|happy|sunshine|sunny|smile|smiles|joy|fun|funny|party|celebrat\w*|holiday|good vibes?|happiness|khush|kushi|santhosham|anand|ponavai)\b|சந்தோஷ|குஷி|ಖುಷಿ|సంతోష/i,
   },
   {
     key: 'romantic', title: 'Romantic Hits', subtitle: 'Mood · Love',
@@ -75,7 +75,7 @@ const LANGUAGES: LanguageRule[] = [
   {
     key: 'tamil', title: 'Tamil Hits',
     script: /[\u0B80-\u0BFF]/,
-    words: /\b(tamil|kollywood|kutty|chennai)\b/i,
+    words: /\b(tamil|kollywood|kutty|chennai|vezha|veera)\b/i,
     artists: /anirudh|a\.?\s?r\.?\s?rahman|ar rahman|sai abhyankkar|sid sriram|yuvan shankar|harris jayaraj|g\.?\s?v\.?\s?prakash|santhosh narayanan|vivek[\s-]?mervin|dhibu ninan|gibran|hiphop tamizha|pradeep kumar|ilayaraja|ilaiyaraaja|s\.?\s?p\.?\s?balasubrahmanyam|shakthisree|chinmayi|saindhavi|madhan karky|leon james|karthik raja|imman|leon j/i,
   },
   {
@@ -141,10 +141,20 @@ function hasHitSignal(songs: any[]): boolean {
   return songs.some((song) => hitScore(song) > 0);
 }
 
-function languageOf(song: any, text: string): string[] {
-  const matched: string[] = [];
+/* Songs that are listed in the catalogue but do not belong to a language
+   playlist even though the artist credit matches it. */
+const LANGUAGE_EXCLUDES: Record<string, RegExp> = {
+  malayalam: /anjusharangalum/i,
+};
+
+/* Explicit script or language-word matches weigh 2; an artist credit alone
+   weighs 1, so real language songs lead a language playlist. */
+function languageOf(song: any, text: string): Array<{ key: string; score: number }> {
+  const matched: Array<{ key: string; score: number }> = [];
   for (const rule of LANGUAGES) {
-    if (rule.script.test(text) || rule.words.test(text) || rule.artists.test(String(song?.artist || ''))) matched.push(rule.key);
+    if (LANGUAGE_EXCLUDES[rule.key]?.test(text)) continue;
+    if (rule.script.test(text) || rule.words.test(text)) matched.push({ key: rule.key, score: 2 });
+    else if (rule.artists.test(String(song?.artist || ''))) matched.push({ key: rule.key, score: 1 });
   }
   return matched;
 }
@@ -183,22 +193,26 @@ export function getSmartPlaylists(): SmartPlaylist[] {
 
   /* 2. Language hits: Tamil Hits, Telugu Hits, Hindi Hits and so on, built
      from song scripts, film credits and credited artists. */
-  const byLanguage = new Map<string, any[]>();
+  const byLanguage = new Map<string, Array<{ song: any; score: number }>>();
   for (const song of library) {
-    for (const key of languageOf(song, textBySong.get(song) || '')) {
+    for (const { key, score } of languageOf(song, textBySong.get(song) || '')) {
       const list = byLanguage.get(key) || [];
-      list.push(song);
+      list.push({ song, score });
       byLanguage.set(key, list);
     }
   }
   for (const rule of LANGUAGES) {
-    const songs = byLanguage.get(rule.key);
-    if (!songs || !songs.length) continue;
-    const ordered = [...songs].sort(byHit);
+    const entries = byLanguage.get(rule.key);
+    if (!entries || !entries.length) continue;
+    /* Language playlists keep every matching song, so nothing in the library
+       is cut off by an arbitrary cap. */
+    const ordered = [...entries]
+      .sort((a, b) => (b.score - a.score) || byHit(a.song, b.song))
+      .map((entry) => entry.song);
     playlists.push({
       id: `smart:${rule.key}-hits`, title: rule.title, subtitle: 'Language · Hits',
       description: `Popular ${rule.title.replace(/ Hits$/, '')} songs from your library, led by your most played tracks.`,
-      badge: 'Language hits', covers: coversOf(ordered), songs: ordered.slice(0, MAX_SONGS),
+      badge: 'Language hits', covers: coversOf(ordered), songs: ordered,
     });
   }
 

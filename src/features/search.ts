@@ -100,7 +100,7 @@ function normalizeWebItem(raw: any): WebResult | null {
   let durationSeconds = Number(raw.durationSeconds ?? raw.duration);
   if (!Number.isFinite(durationSeconds) || durationSeconds < 0) durationSeconds = 0;
   const duration = typeof raw.duration === 'string' && raw.duration.includes(':') ? raw.duration : (durationSeconds ? formatSeconds(durationSeconds) : '');
-  const thumbnail = String(raw.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`);
+  const thumbnail = String(raw.thumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`);
   return { videoId, title, artist, duration, durationSeconds, thumbnail };
 }
 

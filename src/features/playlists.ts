@@ -187,7 +187,7 @@ function smartCoversMarkup(covers: string[], className: string): string {
     ? `<img src="${esc(covers[index])}" alt="" loading="lazy" decoding="async">`
     : '<span><i class="fa-solid fa-wand-magic-sparkles"></i></span>').join('')}</div>`;
 }
-function smartPlaylistsMarkup(smart: SmartPlaylist[]): string {
+export function smartPlaylistsMarkup(smart: SmartPlaylist[]): string {
   if (!smart.length) return '';
   return `<section class="playlists-auto" aria-label="Made for you">
     <div class="playlists-auto-head"><h3>Made for you</h3><p>Built from your library by mood and hits.</p></div>
@@ -233,14 +233,12 @@ export function renderPlaylistsPage(): void {
   const host = $('tabPlaylists');
   if (!host) return;
   const playlists = loadPlaylists();
-  const smart = getSmartPlaylists();
   host.innerHTML = `<div class="playlists-page-head">
     <div><h2>Playlists</h2><p>Your collections, in the order you choose.</p></div>
     <div class="playlists-page-actions">
       <button class="playlist-secondary-btn" type="button" data-import-playlist aria-label="Import a playlist file" ${storageError ? 'disabled' : ''}><i class="fa-solid fa-file-import"></i><span>Import</span></button>
       <button class="playlist-create-btn" type="button" data-create-playlist aria-label="Create a playlist" ${storageError ? 'disabled' : ''}><i class="fa-solid fa-plus"></i><span>New playlist</span></button>
     </div></div>
-    ${smartPlaylistsMarkup(smart)}
     ${storageError ? `<div class="playlists-empty" role="alert"><h3>Saved playlists need attention</h3><p>${esc(storageError)}</p><button class="playlist-secondary-btn" type="button" data-recovery-copy>Download recovery copy</button></div>`
     : playlists.length ? `<div class="playlists-grid">${playlists.map((playlist) => `<article class="playlist-card">
       <button class="playlist-card-open" type="button" data-playlist-id="${esc(playlist.id)}" aria-label="Open ${esc(playlist.title)}">
@@ -254,7 +252,6 @@ export function renderPlaylistsPage(): void {
   host.querySelector<HTMLElement>('[data-recovery-copy]')?.addEventListener('click',downloadRecoveryCopy);
   host.querySelectorAll<HTMLElement>('[data-playlist-id]').forEach((button) => { button.onclick = () => openPlaylistPage(button.dataset.playlistId); });
   host.querySelectorAll<HTMLElement>('[data-edit-playlist]').forEach((button) => { button.onclick = () => openPlaylistModal(button.dataset.editPlaylist); });
-  host.querySelectorAll<HTMLElement>('[data-smart-playlist]').forEach((button) => { button.onclick = () => openPlaylistPage(button.dataset.smartPlaylist); });
 }
 
 export function renderSidebarPlaylists(): void {

@@ -12,7 +12,7 @@ import { getAudioStreamUrl, hfFileUrl } from '../core/catalog';
 import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
 import { ParallelAudioDeck, type VersionLoudness, type VersionSources } from '../core/parallel-audio-deck';
 import { canHover, preloadTrack, warmAllowed, warmSong } from '../core/audio-prefetch';
-import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop } from './lyrics';
+import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics } from './lyrics';
 /* ===== 2955-2994 ===== */
     export const dynamicColorCache = {};
 
@@ -302,12 +302,36 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
        Preloading it here pulled YouTube's third-party script on every visit,
        including the majority that only play library/radio audio. */
 
+    /* YouTube view: Song keeps the video playing in the background behind the
+       thumbnail cover; Video brings the YouTube iframe forward into the image
+       area. */
+    export let auraYTView: 'song' | 'video' = 'song';
+    export function setYouTubeView(view: 'song' | 'video'){
+      auraYTView = view === 'video' ? 'video' : 'song';
+      const art = $('fullPlayerArt');
+      const overlay = $('fullPlayerOverlay');
+      if (art) art.dataset.ytView = auraYTView;
+      overlay?.classList.toggle('yt-video-view', auraYTView === 'video');
+      const toggle = $('ytViewToggle');
+      toggle?.querySelectorAll<HTMLElement>('[data-yt-view]').forEach((button) => {
+        const on = button.dataset.ytView === auraYTView;
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-selected', String(on));
+      });
+      refreshInlineLyrics();
+    }
+
     export function resetFullPlayerArtToImage(poster){
       const art=$('fullPlayerArt');
       if(!art) return;
       art.classList.remove('youtube-mode');
+      delete art.dataset.ytView;
       art.innerHTML=`<img id="fullImg" src="${escapeHtml(poster||'')}" alt="">`;
       $('youtubeModeBadge').classList.remove('active');
+      const toggle = $('ytViewToggle');
+      if (toggle) toggle.hidden = true;
+      $('fullPlayerOverlay')?.classList.remove('yt-video-view');
+      auraYTView = 'song';
     }
 
     export function stopAuraYouTube(){
@@ -365,6 +389,8 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       state.activeAudioVersion = 'original';
       state.songs[idx].favorite = !!liked || !!savedLikeMap[String(state.songs[idx].id)];
       $('currentImg').src=auraYTPoster;
+      const ytThumb = $('fullMetaThumb') as HTMLImageElement | null;
+      if (ytThumb) ytThumb.src = auraYTPoster;
       $('currentTitle').textContent=ytTitle;
       $('currentArtist').textContent=ytArtist;
       $('fullTitle').textContent=ytTitle;
@@ -380,15 +406,18 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
 
       const art=$('fullPlayerArt');
       art.classList.add('youtube-mode');
-      art.innerHTML=`<div id="auraYTFrameHost" style="width:100%;height:100%;background:#000"></div>`;
+      art.innerHTML=`<img id="fullImg" class="yt-cover" src="${escapeHtml(auraYTPoster)}" alt="" decoding="async"><div id="auraYTFrameHost" class="yt-frame-host" style="width:100%;height:100%;background:#000"></div>`;
+      const viewToggle = $('ytViewToggle');
+      if (viewToggle) viewToggle.hidden = false;
+      setYouTubeView('song');
       refreshTrackMetadata(state.songs[idx]);
       updatePlayState();
       setupMainMediaSession();
       updateMainMediaSession();
-      if (lyricsPanelOpen()) {
+      if (lyricsPanelOpen() || isPlayerOverlayOpen()) {
         prepareLyricsForNewSong(ytTitle, ytArtist, videoId);
         void fetchLyricsForTrack(ytTitle, ytArtist, state.songs[idx].duration, videoId).then((lyrics) => {
-          if (isCurrent() && lyricsPanelOpen()) renderLyrics(lyrics);
+          if (isCurrent()) renderLyrics(lyrics);
         });
       }
 
@@ -475,9 +504,13 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     export function closeYouTubePlayer(){
       stopAuraYouTube();
       const art=$('fullPlayerArt');
-      if(art) art.classList.remove('youtube-mode');
+      if(art) { art.classList.remove('youtube-mode'); delete art.dataset.ytView; }
       const badge=$('youtubeModeBadge');
       if(badge) badge.classList.remove('active');
+      const toggle = $('ytViewToggle');
+      if (toggle) toggle.hidden = true;
+      $('fullPlayerOverlay')?.classList.remove('yt-video-view');
+      auraYTView = 'song';
     }
 
 
@@ -740,6 +773,8 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       ($('currentImg') as HTMLImageElement).src = song.img || '';
       const image = $('fullImg') as HTMLImageElement | null;
       if (image) image.src = song.img || '';
+      const thumb = $('fullMetaThumb') as HTMLImageElement | null;
+      if (thumb) thumb.src = song.img || '';
       $('fullLikeBtn').classList.toggle('active', !!song.favorite);
       $('fullLikeBtn').setAttribute('aria-pressed', song.favorite ? 'true' : 'false');
       $('fullLikeBtn').innerHTML = `<i class="fa-${song.favorite ? 'solid' : 'regular'} fa-heart"></i>`;
@@ -771,10 +806,10 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       resetApi?.reset?.(false);
       applyDynamicPlayerColor(song.img);
       setupMainMediaSession();
-      if (lyricsPanelOpen()) {
+      if (lyricsPanelOpen() || isPlayerOverlayOpen()) {
         prepareLyricsForNewSong(song.title,song.artist,song.videoId);
         void fetchLyricsForTrack(song.title,song.artist,song.duration,song.videoId).then((lyrics) => {
-          if (generation === audioLoadGeneration && lyricsPanelOpen()) renderLyrics(lyrics);
+          if (generation === audioLoadGeneration) renderLyrics(lyrics);
         });
       }
     }
@@ -783,6 +818,25 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     function lyricsPanelOpen(): boolean{
       const sheet = $('upNextSheet');
       return !!sheet && sheet.classList.contains('active') && (sheet.getAttribute('data-tab') || 'lyrics') === 'lyrics';
+    }
+
+    function isPlayerOverlayOpen(): boolean{
+      return !!$('fullPlayerOverlay')?.classList.contains('active');
+    }
+
+    /* Load lyrics for the large player's image area when the player opens.
+       The same lyrics also feed the side sheet; only one fetch runs per track. */
+    export function refreshPlayerLyrics(): void{
+      if (!isPlayerOverlayOpen()) return;
+      const cur = getCurrentActiveTrack();
+      if (!cur) return;
+      const key = getTrackKey(cur.title, cur.artist);
+      if (lyricsCache.has(key)) { renderLyrics(lyricsCache.get(key) || null); return; }
+      prepareLyricsForNewSong(cur.title, cur.artist, cur.videoId);
+      const request = playRequestSequence;
+      void fetchLyricsForTrack(cur.title, cur.artist, cur.duration, cur.videoId).then((lyrics) => {
+        if (request === playRequestSequence) renderLyrics(lyrics);
+      });
     }
 
     /* The lyrics sheet can also be opened from outside the player (the Up Next
@@ -881,6 +935,11 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
     // must call the YouTube IFrame API player instance.
     $('playPauseBtn').onclick=e=>{ e.stopPropagation(); togglePlay(); };
     $('fullPlayBtn').onclick=e=>{ e.stopPropagation(); togglePlay(); };
+    $('ytViewToggle')?.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-yt-view]');
+      if (!button) return;
+      setYouTubeView(button.dataset.ytView === 'video' ? 'video' : 'song');
+    });
 
 /* ===== 6185-6273 ===== */
     export function togglePlay(){

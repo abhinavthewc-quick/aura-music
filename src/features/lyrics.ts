@@ -67,6 +67,10 @@ let alignMode: 'left' | 'center' = 'left';
 
 export const lyricsCache = new Map<string, ParsedLyrics | null>();
 let activeLyricsRequestId = 0;
+/* Lyrics in the large player's image area (inline view). */
+let inlineLyricsEnabled = true;
+try { inlineLyricsEnabled = localStorage.getItem('auraLyricsInPlayer') !== '0'; } catch (_) {}
+let inlineActiveIdx = -1;
 let userIsScrolling = false;
 let userScrollTimeout: any = null;
 let isProgrammaticScroll = false;
@@ -734,6 +738,8 @@ export function prepareLyricsForNewSong(rawTitle: string, rawArtist: string, vid
       </div>
     `;
   }
+  renderInlineLyrics(null, true);
+  refreshInlineLyricsVisibility(true);
 
   const statusText = $('blStatusText');
   if (statusText) {
@@ -866,6 +872,8 @@ export function renderLyrics(lyrics: ParsedLyrics | null, containerId = 'fullPla
   if (!container) return;
   currentLyrics = lyrics;
   activeIndex = -1;
+  renderInlineLyrics(lyrics);
+  refreshInlineLyricsVisibility();
 
   const statusText = $('blStatusText');
   if (statusText) {
@@ -1042,9 +1050,12 @@ const LYRICS_FRAME_MS = 33;
 
 function lyricsPanelVisible(): boolean {
   const sheet = document.getElementById('upNextSheet');
-  if (!sheet || !sheet.classList.contains('active')) return false;
   const panel = document.getElementById('ytmLyricsPanel');
-  return !!panel && !panel.hidden && (sheet.dataset.tab || 'lyrics') === 'lyrics';
+  const sheetVisible = !!sheet && sheet.classList.contains('active') && !!panel && !panel.hidden && (sheet.dataset.tab || 'lyrics') === 'lyrics';
+  if (sheetVisible) return true;
+  const overlay = document.getElementById('fullPlayerOverlay');
+  const inline = document.getElementById('inlineLyrics');
+  return !!overlay && overlay.classList.contains('active') && !!inline && !inline.hidden;
 }
 
 export function startLyricsSyncLoop() {
@@ -1103,6 +1114,9 @@ function observeLyricsVisibility() {
   const observer = new MutationObserver(sync);
   observer.observe(sheet,{attributes:true,attributeFilter:['class','data-tab']});
   observer.observe(panel,{attributes:true,attributeFilter:['hidden']});
+  const overlay = $('fullPlayerOverlay'), inline = $('inlineLyrics');
+  if (overlay) observer.observe(overlay,{attributes:true,attributeFilter:['class']});
+  if (inline) observer.observe(inline,{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',sync);
   sync();
 }
@@ -1113,6 +1127,131 @@ if (typeof document !== 'undefined') {
   } else {
     observeLyricsVisibility();
   }
+}
+
+/* ---------- Inline lyrics in the large player's image area ---------- */
+function inlineLyricsNode(id: string): HTMLElement | null {
+  return typeof document === 'undefined' ? null : document.getElementById(id);
+}
+
+function setInlineLyricsVisibility(show: boolean): void {
+  const host = inlineLyricsNode('inlineLyrics');
+  const overlay = inlineLyricsNode('fullPlayerOverlay');
+  if (!host || !overlay) return;
+  host.hidden = !show;
+  overlay.classList.toggle('inline-lyrics-on', show);
+}
+
+function refreshInlineLyricsVisibility(forceShow = false): void {
+  const overlay = inlineLyricsNode('fullPlayerOverlay');
+  const ytVideo = !!overlay?.classList.contains('yt-video-view');
+  const has = !!(currentLyrics && currentLyrics.lines.length);
+  setInlineLyricsVisibility(inlineLyricsEnabled && !ytVideo && (has || forceShow));
+  const btn = inlineLyricsNode('fullLyricsViewBtn');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(inlineLyricsEnabled));
+    btn.setAttribute('aria-label', inlineLyricsEnabled ? 'Hide lyrics' : 'Show lyrics');
+  }
+  if (has || forceShow) requestAnimationFrame(() => centerInlineLyric(false));
+}
+
+export function refreshInlineLyrics(): void {
+  refreshInlineLyricsVisibility(true);
+}
+
+export function setInlineLyricsEnabled(enabled: boolean): void {
+  inlineLyricsEnabled = enabled;
+  try { localStorage.setItem('auraLyricsInPlayer', enabled ? '1' : '0'); } catch (_) {}
+  refreshInlineLyricsVisibility();
+}
+
+function renderInlineLyrics(lyrics: ParsedLyrics | null, loading = false): void {
+  const source = inlineLyricsNode('inlineLyricsSource');
+  const track = inlineLyricsNode('inlineLyricsTrack');
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  if (!source || !track || !viewport) return;
+  inlineActiveIdx = -1;
+  viewport.classList.remove('unsynced');
+  viewport.scrollTop = 0;
+  track.style.transition = 'none';
+  track.style.transform = '';
+  if (loading) {
+    source.textContent = 'Searching for lyrics…';
+    track.innerHTML = '<div class="inline-lyrics-note">Finding lyrics for this song…</div>';
+    return;
+  }
+  if (!lyrics || !lyrics.lines.length) {
+    source.textContent = 'Lyrics';
+    track.innerHTML = '<div class="inline-lyrics-note">Lyrics not available for this song.</div>';
+    return;
+  }
+  const provider = lyrics.provider.replace(/\s*\(.*\)/, '').trim() || 'the web';
+  source.textContent = `Lyrics from ${provider}`;
+  if (!lyrics.isSynced) viewport.classList.add('unsynced');
+  track.innerHTML = lyrics.lines.map((line, idx) =>
+    `<div class="il-line${line.words?.length ? ' has-word-sync' : ''}" data-inline-idx="${idx}" data-time="${line.time}">${escapeHtml(line.text)}</div>`
+  ).join('');
+  const cur = playbackSeconds() + syncOffset;
+  let active = -1;
+  if (lyrics.isSynced) {
+    for (let i = 0; i < lyrics.lines.length; i++) {
+      if (cur >= lyrics.lines[i].time) active = i; else break;
+    }
+  }
+  inlineActiveIdx = active;
+  markInlineLyricLines(active);
+  requestAnimationFrame(() => centerInlineLyric(false));
+}
+
+function playbackSeconds(): number {
+  const yt = (window as any).auraYTPlayer;
+  if (yt && typeof yt.getCurrentTime === 'function') {
+    try {
+      const v = Number(yt.getCurrentTime());
+      if (Number.isFinite(v) && v > 0) return v;
+    } catch (_) {}
+  }
+  try {
+    const v = currentPlaybackTime();
+    if (Number.isFinite(v) && v > 0) return v;
+  } catch (_) {}
+  return Number(state.audio?.currentTime) || 0;
+}
+
+function markInlineLyricLines(active: number): void {
+  const lines = document.querySelectorAll<HTMLElement>('#inlineLyricsTrack .il-line');
+  lines.forEach((el, idx) => {
+    el.classList.toggle('active', idx === active);
+    el.classList.toggle('past', active >= 0 && idx < active);
+    el.classList.toggle('near', active >= 0 && (idx === active + 1 || idx === active - 1));
+  });
+}
+
+function centerInlineLyric(smooth = true): void {
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  const track = inlineLyricsNode('inlineLyricsTrack');
+  if (!viewport || !track || viewport.classList.contains('unsynced')) return;
+  const active = track.querySelector<HTMLElement>('.il-line.active');
+  const height = viewport.clientHeight;
+  if (!active || height <= 0) {
+    track.style.transition = 'none';
+    track.style.transform = 'translateY(0)';
+    requestAnimationFrame(() => { track.style.transition = ''; });
+    return;
+  }
+  const y = height * 0.34 - (active.offsetTop + active.offsetHeight / 2);
+  track.style.transition = smooth ? '' : 'none';
+  track.style.transform = `translateY(${Math.round(y)}px)`;
+  if (!smooth) requestAnimationFrame(() => { track.style.transition = ''; });
+}
+
+function updateInlineLyricProgress(idx: number): void {
+  if (idx === inlineActiveIdx) return;
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  if (!viewport || viewport.classList.contains('unsynced')) return;
+  inlineActiveIdx = idx;
+  markInlineLyricLines(idx);
+  centerInlineLyric(true);
 }
 
 /* Real-Time Progress Tracker with Word-by-word / Syllable progressive wipe */
@@ -1129,6 +1268,8 @@ export function updateLyricsProgress(currentTime: number, containerId = 'fullPla
       break;
     }
   }
+
+  updateInlineLyricProgress(newIdx);
 
   // Cache container to avoid repeated DOM queries
   if (containerId !== lyricsContainerIdCache) {
@@ -1298,4 +1439,22 @@ if (typeof window !== 'undefined') {
   (window as any).resetSyncOffset = resetSyncOffset;
   (window as any).renderLyrics = renderLyrics;
   (window as any).prepareLyricsForNewSong = prepareLyricsForNewSong;
+  (window as any).refreshInlineLyrics = refreshInlineLyrics;
+  (window as any).setInlineLyricsEnabled = setInlineLyricsEnabled;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('#fullLyricsViewBtn')) {
+      setInlineLyricsEnabled(!inlineLyricsEnabled);
+      return;
+    }
+    const line = target.closest<HTMLElement>('#inlineLyricsTrack .il-line');
+    if (!line) return;
+    const viewport = inlineLyricsNode('inlineLyricsViewport');
+    if (viewport?.classList.contains('unsynced')) return;
+    (window as any).seekToLyric?.(Number(line.dataset.time) || 0);
+  });
 }

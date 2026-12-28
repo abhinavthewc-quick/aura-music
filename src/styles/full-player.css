@@ -23,19 +23,56 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 .full-player-overlay.active { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); }
 .full-player-overlay > :not(.fp-bg) { position: relative; z-index: 1; }
 .full-player-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 0 0 auto; min-height: var(--tap); color: var(--text-sub); }
-.full-player-header > [role="button"], .full-player-header > button { display: grid; place-items: center; flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 18px; cursor: pointer; }
-.full-player-header > [role="button"]:hover, .full-player-header > button:hover { background: var(--hover); color: var(--text); }
+.full-player-header > [role="button"], .full-player-header > button, .full-header-actions > button { display: grid; place-items: center; flex: 0 0 var(--tap); width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 18px; cursor: pointer; }
+.full-player-header > [role="button"]:hover, .full-player-header > button:hover, .full-header-actions > button:hover { background: var(--hover); color: var(--text); }
+.full-header-actions { display: flex; align-items: center; gap: 2px; }
+#fullLyricsViewBtn[aria-pressed="true"] { color: var(--text); }
 .full-header-now-playing-label { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--text-sub); font-size: 12px; font-weight: 600; letter-spacing: .2em; line-height: 1; text-align: center; text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; }
 #fullHeaderMenuBtn i { color: var(--text); font-size: 20px; transform: rotate(90deg); }
-.full-player-art { position: relative; width: min(100%, 48vh, 420px); aspect-ratio: 1; flex: 0 0 auto; overflow: hidden; margin: 16px auto 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-art), 0 28px 110px -24px var(--art-shadow, rgba(0, 0, 0, .45)); cursor: pointer; transform: scale(1); transition: transform 380ms var(--ease-spring); }
+/* Stage holds the cover and the lyrics that share the image area. */
+.full-player-stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 auto; width: 100%; }
+.full-player-art { position: relative; width: min(100%, 48vh, 420px); aspect-ratio: 1; flex: 0 0 auto; overflow: hidden; margin: 16px auto 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-art), 0 28px 110px -24px var(--art-shadow, rgba(0, 0, 0, .45)); cursor: pointer; transform: scale(1); transition: transform 380ms var(--ease-spring), opacity 220ms ease; }
 .full-player-overlay.art-paused .full-player-art:not(.youtube-mode) { transform: scale(.9); }
 .full-player-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .full-player-art.youtube-mode { width: min(100%, 760px); aspect-ratio: 16 / 9; }
+.full-player-art.youtube-mode[data-yt-view="song"] { width: min(100%, 48vh, 420px); aspect-ratio: 1; }
+.full-player-art.youtube-mode .yt-frame-host { position: absolute; inset: 0; }
+.full-player-art.youtube-mode .yt-cover { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.full-player-art.youtube-mode[data-yt-view="video"] .yt-cover { display: none; }
 .full-player-art iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
 .full-player-art:active { filter: brightness(.96); }
+/* YouTube Song/Video toggle: Song keeps the video playing behind the cover,
+   Video brings the YouTube iframe forward into the image area. */
+.yt-view-toggle { position: relative; z-index: 2; display: flex; align-self: center; flex: 0 0 auto; gap: 2px; margin: 2px auto 0; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: rgba(0, 0, 0, .32); }
+.yt-view-toggle[hidden] { display: none; }
+.yt-view-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 6px 18px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 600; }
+.yt-view-btn.active { background: var(--surface-3); color: var(--text); }
+.full-player-overlay.yt-video-view .inline-lyrics { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+.full-player-overlay.yt-video-view .full-player-art { opacity: 1 !important; pointer-events: auto !important; }
+
+/* Lyrics in the large player's image area. On phones the lyrics sit over the
+   cover slot; on desktop the cover stays on the left and the lyrics sit to
+   its right. */
+.inline-lyrics { position: absolute; z-index: 3; inset: 12px 0 16px; display: flex; flex-direction: column; min-height: 0; margin: 0; }
+.inline-lyrics[hidden] { display: none; }
+.inline-lyrics-source { flex: 0 0 auto; margin-bottom: 8px; color: var(--text-sub); font-size: 12px; font-weight: 500; letter-spacing: .01em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.inline-lyrics-viewport { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 76%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 76%, transparent 100%); }
+.inline-lyrics-viewport.unsynced { overflow-y: auto; -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 6%, #000 96%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 6%, #000 96%, transparent 100%); }
+.inline-lyrics-track { padding: 2px 2px 0; transition: transform 420ms cubic-bezier(.22, .8, .28, 1); will-change: transform; }
+.il-line { margin: 0 0 12px; color: var(--text); font-size: clamp(28px, 7.2vw, 44px); font-weight: 800; line-height: 1.18; letter-spacing: -.02em; opacity: .3; cursor: pointer; overflow-wrap: anywhere; transition: opacity 260ms ease; }
+.il-line.past { opacity: .26; }
+.il-line.near { opacity: .5; }
+.il-line.active { opacity: 1; }
+.il-line.instrumental { font-size: clamp(18px, 4vw, 24px); font-weight: 600; opacity: .6; }
+.inline-lyrics-note { padding: 18px 0; color: var(--text-sub); font-size: 13px; line-height: 1.6; }
+@media (max-width: 899px) { .full-player-overlay.inline-lyrics-on .full-player-art { opacity: 0; pointer-events: none; } .full-player-overlay.inline-lyrics-on .full-meta-thumb { display: block; } }
 .full-player-body { flex: 0 0 auto; width: 100%; max-width: 420px; margin: 0 auto; }
 .full-player-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .full-player-meta > div:first-child { flex: 1; min-width: 0; }
+.full-meta-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.full-meta-main > div { flex: 1; min-width: 0; }
+.full-meta-thumb { display: none; flex: 0 0 44px; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: var(--surface-2); object-fit: cover; }
+@media (max-width: 899px) { .full-player-overlay.inline-lyrics-on .full-player-meta .like-btn { display: none; } }
 #fullTitle { display: block; width: 100%; overflow: hidden; color: var(--text); font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -.025em; white-space: nowrap; text-overflow: ellipsis; }
 #fullArtist { width: 100%; overflow: hidden; margin-top: 5px; color: var(--text-sub); font-size: 14px; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
 .full-player-meta .like-btn { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 20px; }
@@ -120,9 +157,16 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
   .full-player-overlay { right: var(--np-queue-w); bottom: var(--np-bar-h); display: flex; align-items: center; justify-content: center; gap: 0; padding: 72px 32px 32px; overflow: hidden; transform: translateY(8px); }
   .full-player-overlay.active { transform: none; }
   .full-player-overlay > .full-player-header { position: absolute; top: 16px; right: 24px; left: 24px; }
-  .full-player-art { width: min(100%, 54vh, 560px); margin: 0 auto 24px; }
+  .full-player-stage { flex-direction: row; align-items: center; justify-content: center; gap: clamp(24px, 4vw, 64px); flex: 0 1 auto; width: 100%; max-width: 1120px; }
+  .full-player-art { width: min(100%, 54vh, 480px); margin: 0; }
+  .full-player-art.youtube-mode[data-yt-view="song"] { width: min(100%, 54vh, 480px); }
+  .full-player-stage:has(.inline-lyrics:not([hidden])) .full-player-art { flex: 0 1 min(42%, 440px); width: min(42%, 440px); }
+  .inline-lyrics { position: static; inset: auto; flex: 1 1 420px; min-width: 0; height: min(48vh, 440px); opacity: 1; visibility: visible; pointer-events: auto; }
+  .il-line { font-size: clamp(26px, 2.8vw, 40px); }
+  .yt-view-toggle { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0; }
   .full-player-body { width: min(100%, 560px); max-width: none; }
   .full-player-meta { display: block; text-align: center; }
+  .full-meta-main { justify-content: center; }
   #fullTitle { font-size: 28px; text-align: center; }
   #fullArtist { font-size: 15px; text-align: center; }
   .full-player-meta .like-btn, .youtube-mode-badge, .player-tab-pills, .full-seek-slider-wrap, .full-seek-times, .full-controls { display: none; }
