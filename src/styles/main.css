@@ -13,6 +13,7 @@
 @import './track-sheet.css';
 @import './settings.css';
 @import './playlists.css';
+@import './sleep-timer.css';
 
 /* Cover slots sit behind artwork that arrives last. Component sheets paint the
    slot with a background shorthand, so this rule comes after every import and

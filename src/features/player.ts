@@ -13,6 +13,7 @@ import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, nor
 import { ParallelAudioDeck, type VersionLoudness, type VersionSources } from '../core/parallel-audio-deck';
 import { canHover, preloadTrack, warmAllowed, warmSong } from '../core/audio-prefetch';
 import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics } from './lyrics';
+import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
 /* ===== 2955-2994 ===== */
     export const dynamicColorCache = {};
 
@@ -461,6 +462,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
                 auraYTDesiredPlaying=false;
                 state.isPlaying=false;
                 updatePlayState();
+                if (sleepTimerShouldStopAfterTrack()) return;
                 if (roomModeActive()) return;
                 /* A song found on the web is only a visit: when it ends the
                    library takes over again. */
@@ -1093,6 +1095,7 @@ import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsF
       if(roomModeActive() || auraYTVideoId || currentRadioStation) return;
       state.isPlaying = false;
       updatePlayState();
+      if (sleepTimerShouldStopAfterTrack()) return;
       if (auraSettings.autoplayNext || state.repeatMode === 'one') playNext(false, 'ended');
     });
     setInterval(()=>{

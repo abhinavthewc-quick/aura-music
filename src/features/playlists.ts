@@ -169,11 +169,13 @@ function playlistSummary(playlist: Playlist): string {
   const unavailable = playlistEntries(playlist).filter((entry) => !entry.song).length;
   return `${playlist.tracks.length} track${playlist.tracks.length === 1 ? '' : 's'} on this device${unavailable ? `. ${unavailable} unavailable` : ''}`;
 }
+/* One full cover photo per playlist, not a collage of four sleeves. */
 function coversMarkup(playlist: Playlist, className: string): string {
-  const covers = playlistEntries(playlist).map(({song,ref}) => song?.img || ref.img || '').filter(Boolean).slice(0,4);
-  return `<div class="${className}" aria-hidden="true">${Array.from({length:4},(_,index) => covers[index]
-    ? `<img src="${esc(covers[index])}" alt="" loading="lazy" decoding="async">`
-    : '<span><i class="fa-solid fa-music"></i></span>').join('')}</div>`;
+  const cover = playlistEntries(playlist).map(({song,ref}) => song?.img || ref.img || '').find(Boolean) || '';
+  const title = className === 'playlist-picker-cover' ? '' : `<span class="playlist-cover-title">${esc(playlist.title)}</span>`;
+  return `<div class="${className} playlist-cover-single" aria-hidden="true">${cover
+    ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async">`
+    : '<span><i class="fa-solid fa-music"></i></span>'}${title}</div>`;
 }
 function ownerAvatarMarkup(): string {
   const photo = $('profilePhoto') as HTMLImageElement | null;
@@ -182,10 +184,11 @@ function ownerAvatarMarkup(): string {
 }
 
 /* Auto playlists: built from the library by mood and hits, never stored. */
-function smartCoversMarkup(covers: string[], className: string): string {
-  return `<div class="${className}" aria-hidden="true">${Array.from({length:4},(_,index) => covers[index]
-    ? `<img src="${esc(covers[index])}" alt="" loading="lazy" decoding="async">`
-    : '<span><i class="fa-solid fa-wand-magic-sparkles"></i></span>').join('')}</div>`;
+function smartCoverMarkup(playlist: SmartPlaylist, className: string): string {
+  const cover = playlist.cover || playlist.covers[0] || '';
+  return `<div class="${className} playlist-cover-single" aria-hidden="true">${cover
+    ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async">`
+    : '<span><i class="fa-solid fa-wand-magic-sparkles"></i></span>'}<span class="playlist-cover-title">${esc(playlist.title)}</span></div>`;
 }
 export function smartPlaylistsMarkup(smart: SmartPlaylist[]): string {
   if (!smart.length) return '';
@@ -193,16 +196,16 @@ export function smartPlaylistsMarkup(smart: SmartPlaylist[]): string {
     <div class="playlists-auto-head"><h3>Made for you</h3><p>Built from your library by mood and hits.</p></div>
     <div class="playlists-grid">${smart.map((playlist) => `<article class="playlist-card smart-card">
       <button class="playlist-card-open" type="button" data-smart-playlist="${esc(playlist.id)}" aria-label="Open ${esc(playlist.title)}">
-        ${smartCoversMarkup(playlist.covers,'playlist-card-cover')}<span class="playlist-card-copy"><strong>${esc(playlist.title)}</strong><small>${esc(playlist.badge)} · ${playlist.songs.length} song${playlist.songs.length === 1 ? '' : 's'}</small></span>
+        ${smartCoverMarkup(playlist,'playlist-card-cover')}<span class="playlist-card-copy"><strong>${esc(playlist.title)}</strong><small>${esc(playlist.badge)} · ${playlist.songs.length} song${playlist.songs.length === 1 ? '' : 's'}</small></span>
       </button>
     </article>`).join('')}</div>
   </section>`;
 }
 function renderSmartPlaylistPage(host: HTMLElement, smart: SmartPlaylist): void {
   const songs = smart.songs;
-  host.innerHTML = `<button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
+  host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
     <div class="pl-head">
-      ${smartCoversMarkup(songs.map((song) => song.img || '').filter(Boolean).slice(0,4),'pl-cover pl-cover-mosaic')}
+      ${smartCoverMarkup(smart,'pl-cover')}
       <div class="pl-head-info">
         <span class="pl-smart-badge"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>${esc(smart.badge)}</span>
         <h2 class="pl-name">${esc(smart.title)}</h2>
@@ -233,7 +236,7 @@ export function renderPlaylistsPage(): void {
   const host = $('tabPlaylists');
   if (!host) return;
   const playlists = loadPlaylists();
-  host.innerHTML = `<div class="playlists-page-head">
+  host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><div class="playlists-page-head">
     <div><h2>Playlists</h2><p>Your collections, in the order you choose.</p></div>
     <div class="playlists-page-actions">
       <button class="playlist-secondary-btn" type="button" data-import-playlist aria-label="Import a playlist file" ${storageError ? 'disabled' : ''}><i class="fa-solid fa-file-import"></i><span>Import</span></button>
@@ -394,8 +397,8 @@ function renderPlaylistPage(): void {
   if (!playlist) { currentPlaylistId = null; goTab('tabPlaylists'); return; }
   const entries = playlistEntries(playlist), available = entries.filter((entry) => entry.song);
   const missing = entries.length - available.length;
-  host.innerHTML = `<button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
-    <div class="pl-head">${coversMarkup(playlist,'pl-cover pl-cover-mosaic')}<div class="pl-head-info">
+  host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
+    <div class="pl-head">${coversMarkup(playlist,'pl-cover')}<div class="pl-head-info">
       <h2 class="pl-name">${esc(playlist.title)}</h2><div class="pl-owner">${ownerAvatarMarkup()}<span>${esc(ownerName())}</span></div>
       <p class="pl-meta">${entries.length} track${entries.length === 1 ? '' : 's'} on this device. ${durationLabel(available.reduce((sum,entry) => sum + secondsOf(entry.song),0))}${missing ? `. ${missing} unavailable.` : ''}</p>
       ${playlist.description ? `<p class="pl-desc">${esc(playlist.description)}</p>` : ''}

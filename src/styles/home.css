@@ -3,9 +3,12 @@
    of the shelf. It is brightest along the top edge, spreads to either side and
    is gone before the first row of cards, so the shelf stays readable and the
    page never looks like a tinted panel. Two painted gradients, no filters. */
-#tabHome { position: relative; }
+/* Every tab wears the same room light: Home, Library, Playlists, playlist
+   pages and Radio each carry a .home-ambient layer. A soft blur keeps the glow
+   behind the content instead of showing its edges. */
+.tab-content { position: relative; }
 body.light-theme .home-ambient { display: none; }
-#tabHome > :not(.home-ambient) { position: relative; z-index: 1; }
+.tab-content > :not(.home-ambient) { position: relative; z-index: 1; }
 .home-ambient { position: absolute; z-index: 0; top: -140px;
   /* Stretch past the shell's side padding so the light reaches both edges
      instead of leaving black bars beside the content column. */
@@ -14,6 +17,9 @@ body.light-theme .home-ambient { display: none; }
   background: radial-gradient(72% 40% at 50% -2%, rgba(var(--ambient-hi), .34) 0%, rgba(var(--ambient-rgb), .3) 14%, rgba(var(--ambient-rgb), .245) 26%, rgba(var(--ambient-rgb), .193) 38%, rgba(var(--ambient-rgb), .146) 49%, rgba(var(--ambient-rgb), .104) 60%, rgba(var(--ambient-rgb), .068) 70%, rgba(var(--ambient-rgb), .039) 80%, rgba(var(--ambient-rgb), .017) 89%, rgba(var(--ambient-rgb), .004) 97%, transparent 100%), radial-gradient(118% 66% at 50% 4%, rgba(var(--ambient-rgb), .085) 0%, rgba(var(--ambient-rgb), .076) 22%, rgba(var(--ambient-rgb), .062) 38%, rgba(var(--ambient-rgb), .046) 53%, rgba(var(--ambient-rgb), .031) 67%, rgba(var(--ambient-rgb), .019) 79%, rgba(var(--ambient-rgb), .009) 89%, rgba(var(--ambient-rgb), .002) 97%, transparent 100%);
   -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.95) 26%, rgba(0,0,0,.72) 46%, rgba(0,0,0,.44) 64%, rgba(0,0,0,.2) 80%, transparent 96%);
   mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.95) 26%, rgba(0,0,0,.72) 46%, rgba(0,0,0,.44) 64%, rgba(0,0,0,.2) 80%, transparent 96%);
+  -webkit-filter: blur(22px);
+  filter: blur(22px);
+  transform: translateZ(0);
 }
 /* Home now starts at the top of the content column on desktop, so pull the
    lamp down with it to keep the bloom across the top of the shelf. */
@@ -224,10 +230,8 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
 .home-collection-actions .ytm-play-all-btn:first-child:hover { background: var(--accent); color: var(--accent-ink); filter: brightness(1.06); }
 .home-collection-actions .ytm-play-all-btn:disabled { opacity: .45; }
 .home-collection-title-wrap .pl-smart-badge { margin-bottom: 8px; }
-.home-smart-covers { display: flex; gap: 10px; margin-bottom: 18px; }
-.home-smart-covers img, .home-smart-covers span { display: grid; place-items: center; flex: 0 0 76px; width: 76px; height: 76px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-dim); object-fit: cover; }
+.home-smart-covers { position: relative; display: block; width: min(220px, 62vw); aspect-ratio: 1; margin-bottom: 18px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
 @media (max-width: 640px) {
   .home-collection-actions { grid-column: 1 / -1; width: 100%; }
   .home-collection-actions .ytm-play-all-btn { flex: 1; }
-  .home-smart-covers img, .home-smart-covers span { flex-basis: 64px; width: 64px; height: 64px; }
 }

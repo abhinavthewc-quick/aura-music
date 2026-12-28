@@ -244,7 +244,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if(detailView) detailView.style.display = 'none';
       if(albumDetail) albumDetail.style.display = 'none';
       view.style.display = 'block';
-      const covers = songs.map(song => String(song.img || '')).filter(Boolean).slice(0, 4);
+      const smartCover = smart.cover || String(songs.find((song: any) => song?.img)?.img || '');
       view.innerHTML = `<div class="home-collection-head">
         <button type="button" class="home-collection-back" data-smart-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
         <div class="home-collection-title-wrap">
@@ -257,9 +257,9 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
           <button type="button" class="ytm-play-all-btn" data-smart-shuffle ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i> Shuffle</button>
         </div>
       </div>
-      <div class="home-smart-covers" aria-hidden="true">${Array.from({length: 4}, (_, index) => covers[index]
-        ? `<img src="${escapeHtml(covers[index])}" alt="" loading="lazy" decoding="async">`
-        : '<span><i class="fa-solid fa-music"></i></span>').join('')}</div>
+      <div class="home-smart-covers playlist-cover-single" aria-hidden="true">${smartCover
+        ? `<img src="${escapeHtml(smartCover)}" alt="" loading="lazy" decoding="async">`
+        : '<span><i class="fa-solid fa-music"></i></span>'}</div>
       ${songs.length
         ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song)).join('')}</div>`
         : '<p class="home-empty">No songs match this playlist yet.</p>'}`;

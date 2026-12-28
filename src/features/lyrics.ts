@@ -35,7 +35,9 @@ export interface ProviderDefinition {
   priority: number;
 }
 
-/* 16-Stage Provider Priority Chain matching BetterLyrics specification */
+/* 16 lyric sources, all enabled by default. Every source is asked at the same
+   time and the best-ranked answer wins, so a song gets lyrics from LRCLib,
+   Musixmatch, Better Lyrics or whichever source has them first. */
 export const DEFAULT_PROVIDERS: ProviderDefinition[] = [
   { id: 'betterlyrics_syllable', name: 'Better Lyrics', syncType: 'Syllable', enabled: true, priority: 1 },
   { id: 'unison_syllable', name: 'Unison', syncType: 'Syllable', enabled: true, priority: 2 },
@@ -182,17 +184,29 @@ export function getTrackKey(rawTitle: string, rawArtist: string): string {
   return `${cleanTitle}__${cleanArtist}`.toLowerCase();
 }
 
+const PROVIDER_STORE_KEY = 'aura_lyrics_providers_v3';
+
 function loadConfiguredProviders(): ProviderDefinition[] {
+  const defaults = DEFAULT_PROVIDERS.map(p => ({ ...p, enabled: true }));
   try {
-    const raw = localStorage.getItem('aura_lyrics_providers_v2');
+    const raw = localStorage.getItem(PROVIDER_STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length === DEFAULT_PROVIDERS.length) {
-        return parsed;
+      if (Array.isArray(parsed)) {
+        const saved = new Map<string, any>(
+          parsed.filter((p: any) => p && typeof p.id === 'string').map((p: any) => [p.id, p]),
+        );
+        /* Every source stays on unless the listener turned that one off. Old
+           saved lists that held only Musixmatch are ignored, so the default
+           is always the full set. */
+        return defaults.map(p => {
+          const old = saved.get(p.id);
+          return old && typeof old.enabled === 'boolean' ? { ...p, enabled: old.enabled } : p;
+        });
       }
     }
   } catch (_) {}
-  return DEFAULT_PROVIDERS.map(p => ({ ...p }));
+  return defaults;
 }
 
 /* Curated multi-tier fallback lyrics for key regional hits and demos */
@@ -726,7 +740,7 @@ export function prepareLyricsForNewSong(rawTitle: string, rawArtist: string, vid
       <div class="bl-lyrics-loading">
         <div class="bl-search-indicator">
           <span class="bl-search-pulse"></span>
-          <span>Searching for synced lyrics…</span>
+          <span>Searching all lyric sources…</span>
         </div>
         <div class="bl-skeleton-wrap" aria-hidden="true">
           <div class="bl-skeleton-line short"></div>
@@ -743,7 +757,7 @@ export function prepareLyricsForNewSong(rawTitle: string, rawArtist: string, vid
 
   const statusText = $('blStatusText');
   if (statusText) {
-    statusText.textContent = 'Searching for synced lyrics…';
+    statusText.textContent = 'Searching all lyric sources…';
   }
 }
 
@@ -788,75 +802,87 @@ export async function fetchLyricsForTrack(rawTitle: string, rawArtist: string, d
     return null;
   }
 
-  // Iterate through enabled providers in priority order
-  const activeProviders = providers.filter(p => p.enabled);
-  for (const p of activeProviders) {
-    if (reqId !== activeLyricsRequestId) return null;
+  // Ask every enabled source at the same time; the best-ranked answer wins.
+  const activeProviders = providers
+    .filter(p => p.enabled)
+    .sort((a, b) => a.priority - b.priority);
+  const found: { best: ParsedLyrics | null; priority: number } = { best: null, priority: Infinity };
 
-    let result: ParsedLyrics | null = null;
-    switch (p.id) {
-      case 'betterlyrics_syllable':
-        result = await fetchBetterLyricsSyllable(cleanArtist, cleanTitle);
-        break;
-      case 'unison_syllable':
-        result = await fetchUnisonSyllable(cleanArtist, cleanTitle);
-        break;
-      case 'binilyrics_syllable':
-        result = await fetchBiniLyricsSyllable(cleanArtist, cleanTitle);
-        break;
-      case 'unison_word':
-        result = await fetchUnisonWord(cleanArtist, cleanTitle);
-        break;
-      case 'betterlyrics_portato':
-        result = await fetchBetterLyricsPortato(cleanArtist, cleanTitle);
-        break;
-      case 'musixmatch_word':
-        result = await fetchMusixmatchWord(cleanArtist, cleanTitle);
-        break;
-      case 'betterlyrics_line':
-        result = await fetchBetterLyricsLine(cleanArtist, cleanTitle);
-        break;
-      case 'unison_line':
-        result = await fetchUnisonLine(cleanArtist, cleanTitle);
-        break;
-      case 'youtube_captions':
-        result = await fetchYouTubeCaptions(videoId, cleanTitle, cleanArtist);
-        break;
-      case 'binilyrics_line':
-        result = await fetchBiniLyricsLine(cleanArtist, cleanTitle);
-        break;
-      case 'lrclib_line':
-        result = await fetchLRCLibLine(cleanArtist, cleanTitle, duration);
-        break;
-      case 'betterlyrics_legato':
-        result = await fetchBetterLyricsLegato(cleanArtist, cleanTitle);
-        break;
-      case 'musixmatch_line':
-        result = await fetchMusixmatchLine(cleanArtist, cleanTitle);
-        break;
-      case 'youtube_unsynced':
-        result = await fetchYouTubeUnsynced(videoId, cleanTitle, cleanArtist);
-        break;
-      case 'unison_unsynced':
-        result = await fetchUnisonUnsynced(cleanArtist, cleanTitle);
-        break;
-      case 'lrclib_unsynced':
-        result = await fetchLRCLibUnsynced(cleanArtist, cleanTitle, duration);
-        break;
-    }
-
-    if (result && result.lines.length > 0) {
-      lyricsCache.set(key, result);
-      if (reqId === activeLyricsRequestId) {
-        return result;
+  if (activeProviders.length) {
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      let timer = 0;
+      const pending = new Set(activeProviders.map(p => p.id));
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      };
+      /* Do not wait forever for a slow source: the best answer so far is kept. */
+      timer = window.setTimeout(finish, 6500);
+      const checkDone = () => {
+        if (found.best) {
+          /* Done once no still-pending source could outrank the best result. */
+          const betterPending = activeProviders.some(q => pending.has(q.id) && q.priority < found.priority);
+          if (!betterPending) finish();
+        } else if (!pending.size) {
+          finish();
+        }
+      };
+      for (const p of activeProviders) {
+        void runProvider(p, cleanArtist, cleanTitle, duration, videoId)
+          .then((result) => {
+            pending.delete(p.id);
+            if (result && result.lines.length > 0 && p.priority < found.priority) {
+              found.best = result;
+              found.priority = p.priority;
+            }
+            checkDone();
+          })
+          .catch(() => {
+            pending.delete(p.id);
+            checkDone();
+          });
       }
-      return null;
-    }
+    });
+  }
+
+  if (reqId !== activeLyricsRequestId) return null;
+  if (found.best) {
+    lyricsCache.set(key, found.best);
+    return found.best;
   }
 
   lyricsCache.set(key, null);
-  if (reqId === activeLyricsRequestId) {
-    return null;
+  return null;
+}
+
+/* Runs one lyric source. Each source has its own timeout inside its handler. */
+async function runProvider(
+  p: ProviderDefinition,
+  artist: string,
+  title: string,
+  duration?: number,
+  videoId?: string,
+): Promise<ParsedLyrics | null> {
+  switch (p.id) {
+    case 'betterlyrics_syllable': return fetchBetterLyricsSyllable(artist, title);
+    case 'unison_syllable': return fetchUnisonSyllable(artist, title);
+    case 'binilyrics_syllable': return fetchBiniLyricsSyllable(artist, title);
+    case 'unison_word': return fetchUnisonWord(artist, title);
+    case 'betterlyrics_portato': return fetchBetterLyricsPortato(artist, title);
+    case 'musixmatch_word': return fetchMusixmatchWord(artist, title);
+    case 'betterlyrics_line': return fetchBetterLyricsLine(artist, title);
+    case 'unison_line': return fetchUnisonLine(artist, title);
+    case 'youtube_captions': return fetchYouTubeCaptions(videoId, title, artist);
+    case 'binilyrics_line': return fetchBiniLyricsLine(artist, title);
+    case 'lrclib_line': return fetchLRCLibLine(artist, title, duration);
+    case 'betterlyrics_legato': return fetchBetterLyricsLegato(artist, title);
+    case 'musixmatch_line': return fetchMusixmatchLine(artist, title);
+    case 'youtube_unsynced': return fetchYouTubeUnsynced(videoId, title, artist);
+    case 'unison_unsynced': return fetchUnisonUnsynced(artist, title);
+    case 'lrclib_unsynced': return fetchLRCLibUnsynced(artist, title, duration);
   }
   return null;
 }

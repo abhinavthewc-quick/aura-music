@@ -150,6 +150,25 @@ try {
     </div>
   </div>
 
+  <div class="sleep-modal" id="sleepTimerModal" role="dialog" aria-modal="true" aria-labelledby="sleepTimerTitle" aria-hidden="true">
+    <div class="sleep-card">
+      <h3 class="sleep-title" id="sleepTimerTitle">Sleep timer</h3>
+      <p class="sleep-value" id="sleepTimerValue">30 minutes</p>
+      <div class="sleep-slider-wrap">
+        <div class="sleep-dots" aria-hidden="true"></div>
+        <input class="sleep-range" id="sleepTimerRange" type="range" min="5" max="120" step="5" value="30" aria-label="Sleep timer minutes">
+      </div>
+      <button class="sleep-end-song" id="sleepTimerEndSongBtn" type="button" aria-pressed="false"><i class="fa-solid fa-music" aria-hidden="true"></i> End of song</button>
+      <div class="sleep-actions">
+        <button class="sleep-action sleep-reset" type="button" onclick="sleepTimerReset()">Reset</button>
+        <div class="sleep-actions-right">
+          <button class="sleep-action" type="button" onclick="closeSleepTimer()">Cancel</button>
+          <button class="sleep-action sleep-ok" type="button" onclick="sleepTimerOk()">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="playlist-modal" id="playlistModal" role="dialog" aria-modal="true" aria-labelledby="playlistModalTitle" aria-hidden="true">
     <div class="playlist-modal-card">
       <h3 class="playlist-modal-title" id="playlistModalTitle">New playlist</h3>
@@ -721,6 +740,7 @@ try {
     </div>
 
     <div class="tab-content" id="tabLibrary">
+      <div class="home-ambient" aria-hidden="true"></div>
       <h2>Library</h2>
 
       <div class="lib-menu-group">
@@ -765,6 +785,7 @@ try {
     </div>
 
     <div class="tab-content" id="tabRadio">
+      <div class="home-ambient" aria-hidden="true"></div>
       <h2 class="radio-page-heading">Radio</h2>
 
       <div class="radio-segment-row">
@@ -833,6 +854,7 @@ try {
           <span class="audio-version-marker" aria-hidden="true"></span>
         </div>
         </div>
+        <button class="mini-icon-btn" id="miniSleepBtn" type="button" aria-label="Sleep timer" title="Sleep timer"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
         <button class="mini-icon-btn" id="miniLikeBtn" type="button" aria-label="Like" aria-pressed="false"><i class="fa-regular fa-heart"></i></button>
         <button class="mini-icon-btn" id="miniShuffleBtn" type="button" aria-label="Shuffle"><i class="fa-solid fa-shuffle"></i></button>
         <button class="mini-icon-btn" id="miniRepeatBtn" type="button" aria-label="Repeat off"><i class="fa-solid fa-repeat"></i></button>
@@ -935,6 +957,7 @@ try {
         <button type="button" class="full-ctrl-btn play-btn" id="fullPlayBtn" aria-label="Play"><i class="fa-solid fa-play" id="fullPlayIcon"></i></button>
         <button class="full-ctrl-btn" id="fullNextBtn" type="button" aria-label="Next track"><i class="fa-solid fa-forward-step"></i></button>
         <button class="full-ctrl-btn" id="repeatBtn" type="button" aria-label="Repeat"><i class="fa-solid fa-repeat"></i></button>
+        <button class="full-ctrl-btn" id="sleepTimerBtn" type="button" aria-label="Sleep timer" aria-haspopup="dialog" aria-controls="sleepTimerModal" title="Sleep timer"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
       </div>
       <div class="player-tab-pills" id="playerTabPills">
         <button class="player-tab-pill active" id="playerTabLyricsBtn" type="button" aria-label="Lyrics" onclick="openPlayerSheet('lyrics')">

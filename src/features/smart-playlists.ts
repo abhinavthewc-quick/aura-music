@@ -13,6 +13,7 @@ export interface SmartPlaylist {
   subtitle: string;
   description: string;
   badge: string;
+  cover: string;
   covers: string[];
   songs: any[];
 }
@@ -29,39 +30,61 @@ const MOODS: MoodRule[] = [
   {
     key: 'feel-good', title: 'Feel Good Songs', subtitle: 'Mood · Uplifting',
     description: 'Light, happy songs picked from your library.',
-    words: /\b(feel[- ]?good|happy|sunshine|sunny|smile|smiles|joy|fun|funny|party|celebrat\w*|holiday|good vibes?|happiness|khush|kushi|santhosham|anand|ponavai)\b|சந்தோஷ|குஷி|ಖುಷಿ|సంతోష/i,
+    words: /\b(feel[- ]?good|happy|sunshine|sunny|smile|smiles|joy|fun|funny|party|celebrat\w*|festival|wedding|sangeet|masti|mazaa|maja|enjoy|holiday|mela|utsav|jashn|good vibes?|happiness|khush|kushi|santhosham|anand|ponavai)\b|சந்தோஷ|குஷி|ಖುಷಿ|సంతోష/i,
   },
   {
     key: 'romantic', title: 'Romantic Hits', subtitle: 'Mood · Love',
     description: 'Love songs and soft melodies from your library.',
-    words: /\b(love|loving|romantic|romance|heart|valentine|kadhal|kaadhal|kathal|ishq|pyaar|pyar|mohabbat|prema|premam|priya|sweetheart|beautiful)\b|காதல|காதல்|ప్రేమ|ప్రణయ|ಪ್ರೇಮ/i,
+    words: /\b(love|loving|lovestory|love story|romanc\w*|romantic|heart|valentine|kadhal|kaadhal|kathal|ishq|pyaar|pyar|mohabbat|prema|premam|prem|priya|sweetheart|beautiful|marriage)\b|காதல|காதல்|ప్రేమ|ప్రణయ|ಪ್ರೇಮ/i,
   },
   {
     key: 'sad', title: 'Sad & Melancholic', subtitle: 'Mood · Slow down',
     description: 'Quiet, emotional songs for slower moments.',
-    words: /\b(sad|sadness|cry|crying|tears|broken|heartbreak|heartbroken|lonely|alone|pain|regret\w*|goodbye|miss you|missing you|kanneer|azhugai|biraha|viraha|judaai)\b|கண்ணீர|அழுக|దుఃఖ|ದುಃಖ/i,
+    words: /\b(sad|sadness|cry|crying|tears|broken|breakup|break-up|heartbreak|heartbroken|lonely|alone|pain|regret\w*|goodbye|miss you|missing you|separation|kanneer|azhugai|biraha|viraha|judaai)\b|கண்ணீர|அழுக|దుఃఖ|ದುಃಖ/i,
   },
   {
     key: 'energetic', title: 'Energetic & Party', subtitle: 'Mood · High energy',
     description: 'Fast, loud songs that lift the room.',
-    words: /\b(party|dance|dancing|beats?|mass|energy|energetic|fire|power|thunder|storm|workout|gym|burn|run|fast|rock|beast|kuthu|disco|club|anthem|king|savage)\b|குத்து|డ్యాన్స్/i,
+    words: /\b(party|dance|dancing|beats?|mass|energy|energetic|fire|power|thunder|storm|workout|gym|burn|run|fast|rock|beast|kuthu|disco|club|anthem|king|savage|swag|jailer|theme|bgm|interval|thandavam|verappa|war|fight|action|arasan|badass)\b|குத்து|డ్యాన్స్/i,
   },
   {
     key: 'chill', title: 'Chill & Acoustic', subtitle: 'Mood · Calm',
     description: 'Soft, slow songs to relax to.',
-    words: /\b(chill|chilled|melody|melodic|lofi|lo-fi|slow|calm|peace|peaceful|acoustic|sleep|dream\w*|night|moon|rain|rains|monsoon|mazha|mazhai|nilavu|thaniye)\b|மழை|நிலா|రాత్రి/i,
+    words: /\b(chill|chilled|melody|melodic|melodies|lofi|lo-fi|slow|calm|peace|peaceful|acoustic|unplugged|instrumental|flute|piano|sleep|dream\w*|night|moon|rain|rains|monsoon|mazha|mazhai|nilavu|thaniye|90'?s|90s|80'?s|80s)\b|மழை|நிலா|రాత్రి/i,
   },
   {
     key: 'devotional', title: 'Devotional', subtitle: 'Mood · Soulful',
     description: 'Prayers, chants and soulful devotional songs.',
-    words: /\b(devotional|bhakti|god|gods|temple|prayer|mantra|sloka|slokam|stotram|bhajan|kirtan|shiva|siva|krishna|rama|hanuman|ayyappa|murugan|ganesh|ganesha|durga|lakshmi|saraswati|allah|khuda|spiritual|satsang)\b|கோவில்|இறை|దేవుడు|ಭಕ್ತಿ/i,
+    words: /\b(devotional|bhakti|god|gods|temple|prayer|mantra|sloka|slokam|stotram|bhajan|kirtan|shiva|siva|krishna|rama|hanuman|ayyappa|murugan|ganesh|ganesha|durga|lakshmi|saraswati|allah|khuda|spiritual|satsang|swagatham|bhakti)\b|கோவில்|இறை|దేవుడు|ಭಕ್ತಿ/i,
   },
   {
     key: 'hiphop', title: 'Rap & Hip-Hop', subtitle: 'Mood · Street',
     description: 'Rap, hip-hop and street anthems in your library.',
-    words: /\b(rap|rapper|hip[- ]?hop|trap|drill|freestyle|swag|bars|cypher|beef)\b|హిప్|ராப்/i,
+    words: /\b(rap|rapper|hip[- ]?hop|trap|drill|freestyle|swag|bars|cypher|beef|badass)\b|హిప్|ராப்/i,
   },
 ];
+
+/* Cover photos for the auto playlists. Each playlist gets one full photo cover
+   instead of a collage of four sleeves. */
+const SMART_COVERS: Record<string, string> = {
+  'smart:top-hits': '/playlist-covers/top-hits.jpg',
+  'smart:tamil-hits': '/playlist-covers/tamil-hits.jpg',
+  'smart:telugu-hits': '/playlist-covers/telugu-hits.jpg',
+  'smart:hindi-hits': '/playlist-covers/hindi-hits.jpg',
+  'smart:malayalam-hits': '/playlist-covers/malayalam-hits.jpg',
+  'smart:kannada-hits': '/playlist-covers/kannada-hits.jpg',
+  'smart:mood-feel-good': '/playlist-covers/mood-feel-good.jpg',
+  'smart:mood-romantic': '/playlist-covers/mood-romantic.jpg',
+  'smart:mood-sad': '/playlist-covers/mood-sad.jpg',
+  'smart:mood-energetic': '/playlist-covers/mood-energetic.jpg',
+  'smart:mood-chill': '/playlist-covers/mood-chill.jpg',
+  'smart:mood-devotional': '/playlist-covers/mood-devotional.jpg',
+  'smart:mood-hiphop': '/playlist-covers/mood-hiphop.jpg',
+};
+
+function coverFor(id: string, songs: any[]): string {
+  return SMART_COVERS[id] || String(songs.find((song) => song?.img)?.img || '');
+}
 
 interface LanguageRule {
   key: string;
@@ -110,7 +133,10 @@ const LANGUAGES: LanguageRule[] = [
   },
 ];
 
-const MAX_SONGS = 30;
+/* Top Hits is capped so it stays a short list. Language and mood playlists
+   keep every song that matches, so adding a bigger library adds songs to
+   them instead of cutting the list at an arbitrary number. */
+const MAX_TOP_HITS = 60;
 
 function hashString(value: string): number {
   let hash = 2166136261;
@@ -187,7 +213,7 @@ export function getSmartPlaylists(): SmartPlaylist[] {
     playlists.push({
       id: 'smart:top-hits', title: 'Top Hits', subtitle: 'Hits · Your most played',
       description: 'Your most played, most liked and most recent songs in one place.',
-      badge: 'Hits', covers: coversOf(hits), songs: hits.slice(0, MAX_SONGS),
+      badge: 'Hits', cover: coverFor('smart:top-hits', hits), covers: coversOf(hits), songs: hits.slice(0, MAX_TOP_HITS),
     });
   }
 
@@ -212,7 +238,7 @@ export function getSmartPlaylists(): SmartPlaylist[] {
     playlists.push({
       id: `smart:${rule.key}-hits`, title: rule.title, subtitle: 'Language · Hits',
       description: `Popular ${rule.title.replace(/ Hits$/, '')} songs from your library, led by your most played tracks.`,
-      badge: 'Language hits', covers: coversOf(ordered), songs: ordered,
+      badge: 'Language hits', cover: coverFor(`smart:${rule.key}-hits`, ordered), covers: coversOf(ordered), songs: ordered,
     });
   }
 
@@ -237,7 +263,8 @@ export function getSmartPlaylists(): SmartPlaylist[] {
     playlists.push({
       id: `smart:mood-${rule.key}`, title: rule.title, subtitle: rule.subtitle,
       description: explicit ? rule.description : `${rule.description} Songs are grouped from album, artist and title clues.`,
-      badge: 'Mood mix', covers: coversOf(ordered), songs: ordered.slice(0, MAX_SONGS),
+      badge: 'Mood mix', cover: coverFor(`smart:mood-${rule.key}`, ordered),
+      covers: coversOf(ordered), songs: ordered,
     });
   }
 
