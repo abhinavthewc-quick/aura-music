@@ -97,6 +97,9 @@ import { $ } from '../core/state';
       /* Each tab starts at its own top: the previous tab's scroll offset must
          not carry over to the next page. */
       resetPageScroll();
+      /* A new tab starts at its top, so the dock must be open there. */
+      setDockCompact(false);
+      dockLastY = 0;
       /* Tapping Home from the nav returns to the feed; leaving Home closes the
          panel too, so coming back never lands on a stale query. */
       if(tabId !== 'tabHome' || !keepSearchOnHome) (globalThis as any).closeSearch?.(true);
@@ -131,4 +134,64 @@ import { $ } from '../core/state';
       const focused = document.activeElement as HTMLElement | null;
       if(focused && focused.closest?.('.desktop-nav-btn, .nav-bar .nav-btn, .nav-fab')) focused.blur();
     },true);
+
+    /* ===== Phone dock that folds while scrolling =====
+       Going down the page folds the dock into one small rounded pill: the
+       active tab, the playing track and Search. The first upward scroll, or
+       a return to the top, opens it again. Desktop keeps its own bar. */
+    let dockLastY = window.scrollY;
+    let dockTicking = false;
+    function dockRoot(): HTMLElement | null { return document.querySelector<HTMLElement>('.mobile-dock'); }
+    function syncDockNow(){
+      const dock = dockRoot();
+      if(!dock) return;
+      const live = !!document.getElementById('miniPlayer')?.classList.contains('active');
+      dock.classList.toggle('has-track', live);
+      const panel = document.getElementById('dockNow') as HTMLElement | null;
+      if(panel) panel.hidden = !live;
+      if(!live) return;
+      const art = document.getElementById('dockNowImg') as HTMLImageElement | null;
+      const liveArt = document.getElementById('currentImg') as HTMLImageElement | null;
+      if(art && liveArt && art.getAttribute('src') !== liveArt.getAttribute('src')) art.src = liveArt.src;
+      const title = document.getElementById('dockNowTitle');
+      const liveTitle = document.getElementById('currentTitle')?.textContent || '';
+      if(title && title.textContent !== liveTitle) title.textContent = liveTitle;
+      const artist = document.getElementById('dockNowArtist');
+      const liveArtist = document.getElementById('currentArtist')?.textContent || '';
+      if(artist && artist.textContent !== liveArtist) artist.textContent = liveArtist;
+      const icon = document.getElementById('dockNowPlayIcon');
+      const liveIcon = document.getElementById('playIcon');
+      if(icon && liveIcon) icon.className = liveIcon.className;
+      const label = document.getElementById('dockNowPlayBtn');
+      const liveLabel = document.getElementById('playPauseBtn')?.getAttribute('aria-label');
+      if(label && liveLabel) label.setAttribute('aria-label', liveLabel);
+    }
+    function setDockCompact(compact: boolean){
+      const dock = dockRoot();
+      if(!dock) return;
+      if(dock.classList.contains('compact') === compact){ if(compact) syncDockNow(); return; }
+      dock.classList.toggle('compact', compact);
+      document.body.classList.toggle('dock-compact', compact);
+      syncDockNow();
+    }
+    window.addEventListener('scroll', () => {
+      if(dockTicking) return;
+      dockTicking = true;
+      requestAnimationFrame(() => {
+        dockTicking = false;
+        if(window.matchMedia('(min-width: 900px)').matches){ setDockCompact(false); return; }
+        const y = window.scrollY;
+        if(y < 40) setDockCompact(false);
+        else if(y - dockLastY > 4) setDockCompact(true);
+        else if(dockLastY - y > 4) setDockCompact(false);
+        dockLastY = y;
+      });
+    }, { passive: true });
+    window.addEventListener('resize', () => { if(window.matchMedia('(min-width: 900px)').matches) setDockCompact(false); });
+    document.getElementById('dockNowOpenBtn')?.addEventListener('click', () => document.getElementById('miniTrackOpenBtn')?.click());
+    document.getElementById('dockNowPlayBtn')?.addEventListener('click', () => document.getElementById('playPauseBtn')?.click());
+    const dockPlayIcon = document.getElementById('playIcon');
+    if(dockPlayIcon) new MutationObserver(syncDockNow).observe(dockPlayIcon, { attributes: true, attributeFilter: ['class'] });
+    const dockPlayer = document.getElementById('miniPlayer');
+    if(dockPlayer) new MutationObserver(syncDockNow).observe(dockPlayer, { attributes: true, attributeFilter: ['class'] });
 

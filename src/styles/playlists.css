@@ -61,6 +61,13 @@
 .playlist-card-copy small { display: block; margin-top: 4px; color: var(--text-sub); font-size: 12px; line-height: 1.4; }
 .playlist-card-menu { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 1px solid rgba(255,255,255,.16); border-radius: 50%; background: rgba(0,0,0,.68); color: #fff; font-size: 16px; }
 .playlist-card-menu:hover { background: rgba(0,0,0,.86); }
+.playlist-card-menu-wrap { position: absolute; top: 8px; right: 8px; }
+.playlist-card-menu-wrap .playlist-card-menu { position: static; }
+.playlist-card-pop { position: absolute; z-index: 3; top: calc(100% + 8px); left: 0; width: max-content; min-width: 170px; max-width: min(220px, calc(100vw - 32px)); padding: 6px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--surface-2); box-shadow: 0 14px 34px rgba(0, 0, 0, .45); }
+.playlist-card-pop button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
+.playlist-card-pop button:hover { background: var(--hover); }
+.playlist-card-pop button[data-delete-playlist] { color: var(--danger); }
+.playlist-card-pop button i { width: 16px; text-align: center; font-size: 13px; }
 .playlists-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 520px; padding: 24px 0; }
 .playlists-empty-mark { display: grid; place-items: center; width: 60px; height: 60px; margin-bottom: 4px; border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent); font-size: 26px; }
 .playlists-empty h3 { font-size: 22px; font-weight: 600; }
@@ -147,12 +154,32 @@ body.light-theme .pl-actions .pl-action-round:hover { background: rgba(0, 0, 0, 
 .pl-track-order button:hover:not(:disabled), .pl-track-remove:hover { background: var(--surface-3); color: var(--text); }
 .pl-track-remove:hover { color: var(--danger); }
 .pl-suggestion { grid-template-columns: 48px minmax(0, 1fr) auto; }
+/* Add songs: a mini search box, a short list and a refresh button under it. */
+.pl-suggest-search { display: flex; align-items: center; gap: 10px; min-height: var(--tap); margin-bottom: 12px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-1); color: var(--text-sub); }
+.pl-suggest-search:focus-within { border-color: var(--accent); }
+.pl-suggest-search i { flex: 0 0 auto; font-size: 13px; }
+.pl-suggest-search input { flex: 1; min-width: 0; height: var(--tap); border: 0; background: transparent; color: var(--text); font-size: 14px; }
+.pl-suggest-search input:focus { outline: none; }
+.pl-suggest-refresh { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: var(--tap); margin-top: 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: transparent; color: var(--text); font-size: 13px; font-weight: 600; }
+.pl-suggest-refresh:hover { border-color: var(--accent); color: var(--accent); }
+.pl-suggest-empty { align-items: center; padding: 18px 8px; text-align: center; }
 .pl-add-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: var(--tap); min-height: var(--tap); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: transparent; color: var(--text); font-size: 12px; font-weight: 600; }
 .pl-add-btn:hover { border-color: var(--accent); color: var(--accent); }
 .pl-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 8px; }
 .pl-empty > i { color: var(--text-dim); font-size: 28px; }
 .pl-empty h3 { font-size: 20px; font-weight: 600; }
 .pl-empty p { max-width: 46ch; color: var(--text-sub); font-size: 13px; line-height: 1.55; }
+
+/* A running import shows its own small panel so the work is visible. */
+.pl-import-progress { position: fixed; z-index: 11500; left: 50%; bottom: calc(96px + var(--safe-bottom)); width: min(420px, calc(100vw - 24px)); padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); box-shadow: var(--shadow-overlay); transform: translateX(-50%); }
+.pl-import-progress[hidden] { display: none; }
+.pl-import-progress-head { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 13px; }
+.pl-import-progress-head i { flex: 0 0 auto; color: var(--accent); }
+.pl-import-progress-head span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pl-import-progress-head b { flex: 0 0 auto; color: var(--text-sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pl-import-progress-track { height: 4px; margin-top: 12px; overflow: hidden; border-radius: 2px; background: var(--line-strong); }
+.pl-import-progress-track span { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--accent); transition: width 200ms ease; }
+@media (max-width: 899px) { .pl-import-progress { bottom: calc(120px + var(--safe-bottom)); } }
 
 /* Picker and relinking keep track identity visible. */
 .playlist-picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }

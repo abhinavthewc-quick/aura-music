@@ -72,8 +72,18 @@ function labelFor(minutes: number): string {
   return `${hours} hour${hours === 1 ? '' : 's'}${rest ? ` ${rest} minute${rest === 1 ? '' : 's'}` : ''}`;
 }
 
+/* The running timer replaces the clock icon with a live countdown, so the
+   listener can see the time left without opening the dialog. */
+function countdownText(): string {
+  const total = Math.max(0, Math.ceil((current.endsAt - Date.now()) / 1000));
+  const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), seconds = total % 60;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return hours ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
+}
+
 function syncButton(): void {
   const active = current.mode !== 'off';
+  const counting = current.mode === 'duration' && current.endsAt > Date.now();
   const text = current.mode === 'end-of-song'
     ? 'Sleep timer: end of song'
     : current.mode === 'duration'
@@ -84,10 +94,16 @@ function syncButton(): void {
     if (!button) continue;
     button.classList.toggle('mode-active', active);
     button.classList.toggle('active', active);
+    button.classList.toggle('is-counting', counting);
     button.setAttribute('aria-pressed', String(active));
     button.setAttribute('aria-label', text);
     button.setAttribute('title', text);
   }
+  const countdown = counting ? countdownText() : '';
+  const pill = $('sleepCountdown');
+  if (pill) pill.textContent = countdown;
+  const pop = $('miniSleepPop');
+  if (pop) pop.textContent = countdown;
 }
 
 function clearTimer(): void {
@@ -115,7 +131,7 @@ function arm(): void {
     const ms = current.endsAt - Date.now();
     if (ms <= 0) { expire(); return; }
     timerId = window.setTimeout(expire, ms);
-    tickId = window.setInterval(syncButton, 15000);
+    tickId = window.setInterval(syncButton, 1000);
   }
   syncButton();
 }
