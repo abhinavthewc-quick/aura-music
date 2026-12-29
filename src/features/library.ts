@@ -444,6 +444,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
       document.querySelectorAll('#libViewSeg .lib-seg-btn').forEach(b => {
         b.classList.toggle('active', (b as HTMLElement).dataset.view === libView);
       });
+      syncLibChipPill(true);
       renderLibrary();
     }
 
@@ -640,7 +641,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
     let filmGroupsCache: AlbumEntry[] = [];
     let currentFilmKey: string | null = null;
 
-    function getFilmGroups(): AlbumEntry[]{
+    export function getFilmGroups(): AlbumEntry[]{
       const map = new Map<string, AlbumEntry>();
       for(const song of state.songs || []){
         const name = filmOf(song);
@@ -835,7 +836,22 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
         (libView === 'films' && currentFilmKey != null && !!c.querySelector('.album-detail-page'));
       $('tabLibrary')?.classList.toggle('artist-detail-open', detailOpen);
       updateLibNowPlaying();
+      syncLibChipPill(false);
       if($('statsPanel').style.display!=='none') renderStatsPanel();
+    }
+
+    export function syncLibChipPill(animate = true){
+      const bar = $('libViewSeg');
+      const pill = $('libChipPill');
+      if(!bar || !pill) return;
+      const active = bar.querySelector<HTMLElement>('.lib-seg-btn.active');
+      if(!active || !active.offsetWidth){ pill.style.opacity = '0'; return; }
+      pill.style.opacity = '1';
+      pill.style.transition = animate
+        ? 'left .26s cubic-bezier(.3,.9,.3,1), width .26s cubic-bezier(.3,.9,.3,1)'
+        : 'none';
+      pill.style.left = active.offsetLeft + 'px';
+      pill.style.width = active.offsetWidth + 'px';
     }
 
     export function updateLibNowPlaying(){
@@ -885,3 +901,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
         if($('tabLibrary').classList.contains('active')) renderLibrary();
       }
     }
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', () => syncLibChipPill(false));
+}

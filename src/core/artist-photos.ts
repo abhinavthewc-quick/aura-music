@@ -19,18 +19,31 @@ export function artistPhotoCandidates(name: string): string[] {
   return urls;
 }
 
-function imageExists(url: string): boolean {
+const existsCache = new Map<string, boolean>();
+
+/* Non-blocking existence check. Uses a HEAD request and caches the result so
+   the same file is never checked twice. Falls back to an image load when HEAD
+   is unavailable (some static hosts reject it). */
+export async function imageExists(url: string): Promise<boolean> {
+  if (existsCache.has(url)) return existsCache.get(url) as boolean;
   try {
-    const request = new XMLHttpRequest();
-    request.open('GET', url, false);
-    request.send();
-    return request.status >= 200 && request.status < 300;
-  } catch { return false; }
+    const response = await fetch(url, { method: 'HEAD', cache: 'force-cache' });
+    const exists = response.ok;
+    existsCache.set(url, exists);
+    return exists;
+  } catch {
+    return new Promise<boolean>((resolve) => {
+      const image = new Image();
+      image.onload = () => { existsCache.set(url, true); resolve(true); };
+      image.onerror = () => { existsCache.set(url, false); resolve(false); };
+      image.src = url;
+    });
+  }
 }
 
-export function artistPhotoFor(name: string, current?: string): string {
+export async function artistPhotoFor(name: string, current?: string): Promise<string> {
   for (const url of artistPhotoCandidates(name)) {
-    if (imageExists(url)) return url;
+    if (await imageExists(url)) return url;
   }
   return current || '';
 }
