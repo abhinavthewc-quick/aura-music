@@ -771,6 +771,12 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       }
       $('currentArtist').textContent = $('fullArtist').textContent = song.artist || 'Unknown artist';
       ($('currentImg') as HTMLImageElement).src = song.img || '';
+      const dockImg = document.getElementById('dockNowImg') as HTMLImageElement | null;
+      if (dockImg) dockImg.src = song.img || '';
+      const dockTitle = document.getElementById('dockNowTitle');
+      if (dockTitle) dockTitle.textContent = song.title || 'Untitled';
+      const dockArtist = document.getElementById('dockNowArtist');
+      if (dockArtist) dockArtist.textContent = song.artist || 'Unknown artist';
       const image = $('fullImg') as HTMLImageElement | null;
       if (image) image.src = song.img || '';
       const thumb = $('fullMetaThumb') as HTMLImageElement | null;

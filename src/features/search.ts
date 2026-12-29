@@ -84,7 +84,7 @@ const escapeAttr = escapeHtmlText;
    directly. Results carry title, artist, artwork and duration; clicking one
    plays the video inside the Aura player and returns to the library when the
    video ends. */
-interface WebResult {
+export interface WebResult {
   videoId: string;
   title: string;
   artist: string;
@@ -216,6 +216,14 @@ async function fetchWebResults(query: string, signal?: AbortSignal): Promise<Web
   }
   if (lastError) throw lastError;
   return [];
+}
+
+/* Other features (playlist import) need the same YouTube lookup without the
+   search panel state. Failures return an empty list. */
+export async function searchYouTube(query: string): Promise<WebResult[]> {
+  const text = String(query || '').trim();
+  if (text.length < 2) return [];
+  try { return await fetchWebResults(text); } catch { return []; }
 }
 
 async function runWebSearch(query: string, token: number, signal?: AbortSignal): Promise<void> {

@@ -854,7 +854,7 @@ try {
           <span class="audio-version-marker" aria-hidden="true"></span>
         </div>
         </div>
-        <button class="mini-icon-btn" id="miniSleepBtn" type="button" aria-label="Sleep timer" title="Sleep timer"><i class="fa-solid fa-clock" aria-hidden="true"></i></button>
+        <button class="mini-icon-btn" id="miniSleepBtn" type="button" aria-label="Sleep timer" title="Sleep timer"><i class="fa-solid fa-clock" aria-hidden="true"></i><span class="mini-sleep-pop" id="miniSleepPop" aria-hidden="true"></span></button>
         <button class="mini-icon-btn" id="miniLikeBtn" type="button" aria-label="Like" aria-pressed="false"><i class="fa-regular fa-heart"></i></button>
         <button class="mini-icon-btn" id="miniShuffleBtn" type="button" aria-label="Shuffle"><i class="fa-solid fa-shuffle"></i></button>
         <button class="mini-icon-btn" id="miniRepeatBtn" type="button" aria-label="Repeat off"><i class="fa-solid fa-repeat"></i></button>
@@ -891,6 +891,13 @@ try {
         <button type="button" class="glass-btn nav-btn" id="navLibraryBtn" onclick="navClick(this,'tabLibrary')" aria-label="Library"><i class="fa-solid fa-book-open"></i><span class="nav-label">Library</span></button>
         <button type="button" class="glass-btn nav-btn" id="navPlaylistsBtn" onclick="navClick(this,'tabPlaylists')" aria-label="Playlists"><i class="fa-solid fa-bars-staggered"></i><span class="nav-label">Playlists</span></button>
         <button type="button" class="glass-btn nav-btn" id="navRadioBtn" onclick="navClick(this,'tabRadio')" aria-label="Radio"><i class="fa-solid fa-radio"></i><span class="nav-label">Radio</span></button>
+      </div>
+      <div class="dock-now" id="dockNow" hidden>
+        <button class="dock-now-info" id="dockNowOpenBtn" type="button" aria-label="Open full player">
+          <img id="dockNowImg" src="" alt="" decoding="async">
+          <span class="dock-now-copy"><b id="dockNowTitle">Now playing</b><small id="dockNowArtist"></small></span>
+        </button>
+        <button class="dock-now-play" id="dockNowPlayBtn" type="button" aria-label="Play"><i class="fa-solid fa-play" id="dockNowPlayIcon" aria-hidden="true"></i></button>
       </div>
       <button type="button" class="glass-btn nav-fab" id="navSearchFab" onclick="openSearch()" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
     </div>
@@ -976,7 +983,7 @@ try {
       </div>
       <div class="player-tab-pills" id="playerTabPills">
         <button class="player-tab-pill" id="playerTabLyricsBtn" type="button" aria-label="Lyrics" aria-pressed="false" title="Lyrics"><i class="fa-solid fa-align-left" aria-hidden="true"></i><span>Lyrics</span></button>
-        <button class="player-tab-pill" id="sleepTimerBtn" type="button" aria-label="Sleep timer" aria-haspopup="dialog" aria-controls="sleepTimerModal" title="Sleep timer" onclick="openSleepTimer()"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Sleep timer</span></button>
+        <button class="player-tab-pill" id="sleepTimerBtn" type="button" aria-label="Sleep timer" aria-haspopup="dialog" aria-controls="sleepTimerModal" title="Sleep timer" onclick="openSleepTimer()"><i class="fa-solid fa-clock" aria-hidden="true"></i><span>Sleep timer</span><span class="sleep-countdown" id="sleepCountdown" aria-hidden="true"></span></button>
         <button class="player-tab-pill" id="playerTabRelatedBtn" type="button" aria-label="Related" title="Related" onclick="openPlayerSheet('related')"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Related</span></button>
         <button class="player-tab-pill" id="playerTabQueueBtn" type="button" aria-label="Up next" title="Up next" onclick="openPlayerSheet('queue')"><i class="fa-solid fa-list-ol" aria-hidden="true"></i><span>Up next</span></button>
       </div>
