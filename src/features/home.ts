@@ -3,6 +3,7 @@ import { artistMatchKey } from '../core/artist-names';
 import { playSong } from './player';
 import { escapeHtml } from './radio';
 import { DEFAULT_COVER } from '../core/catalog';
+import { artistPhotoFor } from '../core/artist-photos';
 import { $, state } from '../core/state';
 import { getArtistGroups, setLibView, songItemHTML } from './library';
 import { playTrackSequence } from './queue';
@@ -557,7 +558,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
 
     export function getAllArtists(): ArtistDirectoryEntry[] {
       return getArtistGroups().map(group => ({
-        key: group.key, name: group.name, img: group.cover || DEFAULT_COVER,
+        key: group.key, name: group.name, img: artistPhotoFor(group.name, group.cover || DEFAULT_COVER),
         bio: group.bio, count: group.songs.length, songs: group.songs,
       }));
     }
@@ -681,7 +682,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       const artist = artistForName(artists, artistName) || {
         key: artistName.toLowerCase().trim(),
         name: artistName,
-        img: DEFAULT_COVER,
+        img: artistPhotoFor(artistName, DEFAULT_COVER),
         count: 0,
         songs: state.songs.filter(s => (s.artist || '').toLowerCase().includes(artistName.toLowerCase()))
       };
