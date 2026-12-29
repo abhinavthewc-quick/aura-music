@@ -328,7 +328,6 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       art.classList.remove('youtube-mode');
       delete art.dataset.ytView;
       art.innerHTML=`<img id="fullImg" src="${escapeHtml(poster||'')}" alt="">`;
-      $('youtubeModeBadge').classList.remove('active');
       const toggle = $('ytViewToggle');
       if (toggle) toggle.hidden = true;
       $('fullPlayerOverlay')?.classList.remove('yt-video-view');
@@ -400,7 +399,6 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       applyDynamicPlayerColor(auraYTPoster);
       $('miniPlayer').classList.add('active');
       $('fullPlayerOverlay').classList.add('active');
-      $('youtubeModeBadge').classList.add('active');
       updateLibCount();
       renderUpNext();
       if(state.songs[idx].favorite) persistLikedHistory();
@@ -509,8 +507,6 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       stopAuraYouTube();
       const art=$('fullPlayerArt');
       if(art) { art.classList.remove('youtube-mode'); delete art.dataset.ytView; }
-      const badge=$('youtubeModeBadge');
-      if(badge) badge.classList.remove('active');
       const toggle = $('ytViewToggle');
       if (toggle) toggle.hidden = true;
       $('fullPlayerOverlay')?.classList.remove('yt-video-view');
@@ -1353,13 +1349,15 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
     export function setLyricsFullScreen(on: boolean): void {
       lyricsFullScreen = on;
       $('fullPlayerOverlay')?.classList.toggle('lyrics-full', on);
-      const button = $('fullLyricsModeBtn');
-      button?.setAttribute('aria-pressed', String(on));
-      button?.setAttribute('aria-label', on ? 'Exit full-screen lyrics' : 'Full-screen lyrics');
-      const icon = button?.querySelector('i');
-      /* The pruned icon set has no compress glyph; the expand arrows turn
-         inward through CSS when full-screen lyrics are on. */
-      if (icon) icon.className = 'fa-solid fa-expand';
+      const buttons = [$('fullLyricsModeBtn'), $('fullLyricsModeBtnMobile')];
+      for (const button of buttons) {
+        button?.setAttribute('aria-pressed', String(on));
+        button?.setAttribute('aria-label', on ? 'Exit full-screen lyrics' : 'Full-screen lyrics');
+        const icon = button?.querySelector('i');
+        /* The pruned icon set has no compress glyph; the expand arrows turn
+           inward through CSS when full-screen lyrics are on. */
+        if (icon) icon.className = 'fa-solid fa-expand';
+      }
       setLyricsEditOpen(false);
       if (on && !isInlineLyricsEnabled()) setInlineLyricsEnabled(true);
     }
@@ -1368,6 +1366,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       if (!isInlineLyricsEnabled() && lyricsFullScreen) setLyricsFullScreen(false);
     }
     $('fullLyricsModeBtn')?.addEventListener('click', () => setLyricsFullScreen(!lyricsFullScreen));
+    $('fullLyricsModeBtnMobile')?.addEventListener('click', () => setLyricsFullScreen(!lyricsFullScreen));
     $('fullLyricsEditBtn')?.addEventListener('click', (event) => {
       event.stopPropagation();
       setLyricsEditOpen(!!$('lyricsEditPanel')?.hidden);
