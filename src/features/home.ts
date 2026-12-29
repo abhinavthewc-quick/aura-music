@@ -3,8 +3,9 @@ import { artistMatchKey } from '../core/artist-names';
 import { playSong } from './player';
 import { escapeHtml } from './radio';
 import { DEFAULT_COVER } from '../core/catalog';
+import { artistPhotoFor } from '../core/artist-photos';
 import { $, state } from '../core/state';
-import { getArtistGroups, setLibView, songItemHTML } from './library';
+import { getArtistGroups, getFilmGroups, setLibView, songItemHTML } from './library';
 import { playTrackSequence } from './queue';
 import { goTab } from '../ui/nav';
 import { playArtistCollection, renderArtistPage, type ArtistPageEntry } from './artist-page';
@@ -49,8 +50,9 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if(typeof updateDesktopHeroStats==='function') updateDesktopHeroStats();
       renderQuickPicks();
       renderHomeSmartPlaylists();
-      renderFeaturedArtistsShelf();
+      void renderFeaturedArtistsShelf();
       renderHomeAlbums();
+      renderHomeFilms();
       const favCount = state.songs.filter(s=>s.favorite).length;
       const last = state.recentlyPlayed[0] ? state.songs.find(s=>s.id===state.recentlyPlayed[0].id) : null;
 
@@ -81,6 +83,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
 
     /* Home Albums rail: grouped by album metadata, busiest albums first. */
     let albumsRailKey = '';
+    let filmsRailKey = '';
     const albumSkeleton = `
       <div class="album-card" aria-hidden="true">
         <div class="album-card-art skeleton-block"></div>
@@ -139,6 +142,100 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
           <div class="album-card-sub">${albums.length} album${albums.length !== 1 ? 's' : ''}</div>
         </button>
       `;
+    }
+
+    export function renderHomeFilms(){
+      const rail = $('homeFilmsRail');
+      const head = $('homeFilmsHead');
+      if(!rail || !head) return;
+      if(!state.songs || !state.songs.length){
+        if(state.catalogLoading){
+          if(filmsRailKey === 'loading') return;
+          filmsRailKey = 'loading';
+          head.style.display = '';
+          rail.style.display = '';
+          if(!rail.querySelector('.skeleton-block')) rail.innerHTML = Array.from({length: 8}, () => albumSkeleton).join('');
+          return;
+        }
+        filmsRailKey = 'empty';
+        head.style.display = 'none';
+        rail.style.display = 'none';
+        rail.innerHTML = '';
+        return;
+      }
+      const films = getFilmGroups();
+      if(!films.length){
+        if(filmsRailKey === 'empty') return;
+        filmsRailKey = 'empty';
+        head.style.display = 'none';
+        rail.style.display = 'none';
+        rail.innerHTML = '';
+        return;
+      }
+      const shown = films.slice(0, 16);
+      const key = shown.map(f => f.name + '|' + f.artist + '|' + f.cover + '|' + f.songs.length).join('~') + '|all:' + films.length;
+      if(key === filmsRailKey) return;
+      filmsRailKey = key;
+      head.style.display = '';
+      rail.style.display = '';
+      rail.innerHTML = shown.map(f => `
+        <button type="button" class="album-card" data-open-film="${escapeHtml(f.name)}" title="${escapeHtml(f.name)}">
+          <div class="album-card-art">
+            <img src="${escapeHtml(f.cover || DEFAULT_COVER)}" alt="${escapeHtml(f.name)}" loading="lazy" decoding="async">
+            <span class="album-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span>
+          </div>
+          <div class="album-card-name">${escapeHtml(f.name)}</div>
+          <div class="album-card-sub">${escapeHtml(f.artist || 'Various artists')} · ${f.songs.length} track${f.songs.length !== 1 ? 's' : ''}</div>
+        </button>
+      `).join('') + `
+        <button type="button" class="album-card album-card-more" data-open-home-films title="See all films">
+          <div class="album-card-more-art"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></div>
+          <div class="album-card-name">See all</div>
+          <div class="album-card-sub">${films.length} film${films.length !== 1 ? 's' : ''}</div>
+        </button>
+      `;
+    }
+
+    export function scrollHomeFilms(direction: number){
+      const rail = $('homeFilmsRail');
+      if(!rail) return;
+      rail.scrollBy({ left: direction * Math.max(rail.clientWidth * 0.8, 220), behavior: 'smooth' });
+    }
+
+    export function openHomeFilms(){
+      goTab('tabLibrary');
+      setLibView('films');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    export function openFilmDetail(filmName: string){
+      const film = getFilmGroups().find(f => f.name === filmName);
+      if(!film) return;
+      openFilmName = film.name;
+      openAlbumName = '';
+      filmsReturnScroll = window.scrollY;
+      const mainView = $('homeMainView');
+      const artistsView = $('homeArtistsView');
+      const artistDetail = $('homeArtistDetailView');
+      const albumDetail = $('homeAlbumDetailView');
+      const collectionView = $('homeCollectionView');
+      $('tabHome')?.classList.add('artist-detail-open', 'album-detail-open');
+      if(mainView) mainView.style.display = 'none';
+      if(artistsView) artistsView.style.display = 'none';
+      if(artistDetail) artistDetail.style.display = 'none';
+      if(collectionView) collectionView.style.display = 'none';
+      if(albumDetail) albumDetail.style.display = 'block';
+      if(albumDetail) renderAlbumPage(albumDetail, film, { prefix: 'film', onBack: closeFilmDetail, backLabel: 'Back' });
+      goTab('tabHome');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      $('filmName')?.focus({ preventScroll: true });
+    }
+
+    export function closeFilmDetail(){
+      openFilmName = '';
+      const back = filmsReturnScroll;
+      showDefaultHomeView();
+      requestAnimationFrame(() => window.scrollTo({ top: back, behavior: 'instant' }));
     }
 
     export function scrollHomeAlbums(direction: number){
@@ -289,7 +386,9 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
     }
 
     let openAlbumName = '';
+    let openFilmName = '';
     let albumsReturnScroll = 0;
+    let filmsReturnScroll = 0;
     function mountHomeAlbumDetail(album: AlbumEntry){
       const detailView = $('homeAlbumDetailView');
       if(detailView) renderAlbumPage(detailView, album, { prefix: 'album', onBack: closeAlbumDetail, backLabel: 'Back' });
@@ -301,6 +400,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       const album = getAlbumGroups().find(a => a.name === albumName);
       if(!album) return;
       openAlbumName = album.name;
+      openFilmName = '';
       albumsReturnScroll = window.scrollY;
       const mainView = $('homeMainView');
       const artistsView = $('homeArtistsView');
@@ -555,11 +655,12 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       count: number;
     }
 
-    export function getAllArtists(): ArtistDirectoryEntry[] {
-      return getArtistGroups().map(group => ({
-        key: group.key, name: group.name, img: group.cover || DEFAULT_COVER,
+    export async function getAllArtists(): Promise<ArtistDirectoryEntry[]> {
+      const groups = getArtistGroups();
+      return Promise.all(groups.map(async (group) => ({
+        key: group.key, name: group.name, img: await artistPhotoFor(group.name, group.cover || DEFAULT_COVER),
         bio: group.bio, count: group.songs.length, songs: group.songs,
-      }));
+      })));
     }
 
     function artistForName(artists: ArtistDirectoryEntry[], name: string): ArtistDirectoryEntry | undefined {
@@ -568,10 +669,10 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         artists.find(artist => match && (artistMatchKey(artist.key) === match || artistMatchKey(artist.name) === match));
     }
 
-    export function renderFeaturedArtistsShelf() {
+    export async function renderFeaturedArtistsShelf() {
       const shelf = $('homeFeaturedArtistsShelf');
       if (!shelf) return;
-      const artists = getAllArtists();
+      const artists = await getAllArtists();
       if (!artists.length) {
         /* Same reasoning as the quick-picks rail: show the shelf's silhouette
            rather than a text placeholder that jumps when the data lands. */
@@ -615,10 +716,10 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       `;
     }
 
-    export function renderArtistsFullGrid() {
+    export async function renderArtistsFullGrid() {
       const grid = $('homeArtistsFullGrid');
       if (!grid) return;
-      const artists = getAllArtists();
+      const artists = await getAllArtists();
       if (!artists.length) {
         grid.innerHTML = '<div style="color:var(--text-sub);padding:20px;font-size:14px">No artists found in library.</div>';
         return;
@@ -658,7 +759,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if (collectionView) collectionView.style.display = 'none';
       if (artistsView) {
         artistsView.style.display = 'block';
-        renderArtistsFullGrid();
+        void renderArtistsFullGrid();
       }
     }
 
@@ -676,12 +777,12 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if (mainView) mainView.style.display = 'block';
     }
 
-    export function openArtistDetail(artistName: string) {
-      const artists = getAllArtists();
+    export async function openArtistDetail(artistName: string) {
+      const artists = await getAllArtists();
       const artist = artistForName(artists, artistName) || {
         key: artistName.toLowerCase().trim(),
         name: artistName,
-        img: DEFAULT_COVER,
+        img: await artistPhotoFor(artistName, DEFAULT_COVER),
         count: 0,
         songs: state.songs.filter(s => (s.artist || '').toLowerCase().includes(artistName.toLowerCase()))
       };
@@ -711,15 +812,15 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       $('homeArtistsChip')?.focus({ preventScroll: true });
     }
 
-    export function playArtistSongs(artistName: string, shuffle = false, startId?: string) {
-      const artists = getAllArtists();
+    export async function playArtistSongs(artistName: string, shuffle = false, startId?: string) {
+      const artists = await getAllArtists();
       const artist = artistForName(artists, artistName);
       if (!artist || !artist.songs.length) return;
 
       playArtistCollection(artist, shuffle, startId);
     }
 
-    document.addEventListener('click', (event) => {
+    document.addEventListener('click', async (event) => {
       const target = event.target as Element;
       const arrow = target.closest<HTMLElement>('[data-album-arrow]');
       if (arrow) { scrollHomeAlbums(Number(arrow.dataset.albumArrow) || 1); return; }
@@ -738,18 +839,27 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       const albumButton = target.closest<HTMLElement>('[data-open-album]');
       if (albumButton) { openAlbumDetail(albumButton.dataset.openAlbum || ''); return; }
       if (target.closest<HTMLElement>('[data-open-home-albums]')) { openHomeAlbums(); return; }
+      const filmButton = target.closest<HTMLElement>('[data-open-film]');
+      if (filmButton) { openFilmDetail(filmButton.dataset.openFilm || ''); return; }
+      if (target.closest<HTMLElement>('[data-open-home-films]')) { openHomeFilms(); return; }
       if (target.closest<HTMLElement>('[data-open-home-artists]')) { openHomeArtistsTab(); return; }
       if (target.closest<HTMLElement>('[data-open-library-tracks]')) { openLibraryTracks(); return; }
       const searchTarget = target.closest<HTMLElement>('[data-open-search-category]');
       if (searchTarget) { (globalThis as any).goToSearchCategory?.(searchTarget.dataset.openSearchCategory || 'all'); return; }
       const button = target.closest<HTMLElement>('[data-open-artist]');
       if (!button) return;
-      const artist = getAllArtists().find(entry => entry.key === button.dataset.openArtist);
-      if (artist) openArtistDetail(artist.name);
+      const artist = (await getAllArtists()).find(entry => entry.key === button.dataset.openArtist);
+      if (artist) void openArtistDetail(artist.name);
     });
 
-    window.addEventListener('aura:library-changed', () => {
+    window.addEventListener('aura:library-changed', async () => {
       const tab = $('tabHome');
+      if (tab?.classList.contains('album-detail-open') && openFilmName) {
+        const film = getFilmGroups().find(f => f.name === openFilmName);
+        const albumDetail = $('homeAlbumDetailView');
+        if (film && albumDetail) renderAlbumPage(albumDetail, film, { prefix: 'film', onBack: closeFilmDetail, backLabel: 'Back' });
+        return;
+      }
       if (tab?.classList.contains('album-detail-open') && openAlbumName) {
         const album = getAlbumGroups().find(a => a.name === openAlbumName);
         if (album) mountHomeAlbumDetail(album);
@@ -757,7 +867,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       }
       if (!tab?.classList.contains('artist-detail-open')) return;
       const name = $('artistName')?.textContent;
-      const artist = getAllArtists().find(entry => entry.name === name);
+      const artist = (await getAllArtists()).find(entry => entry.name === name);
       if (artist) renderArtistPage($('homeArtistDetailView'), artist, { prefix: 'artist', onBack: closeArtistDetail });
     });
 
@@ -769,6 +879,9 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       (window as any).openHomeAlbums = openHomeAlbums;
       (window as any).openAlbumDetail = openAlbumDetail;
       (window as any).closeAlbumDetail = closeAlbumDetail;
+      (window as any).openHomeFilms = openHomeFilms;
+      (window as any).openFilmDetail = openFilmDetail;
+      (window as any).closeFilmDetail = closeFilmDetail;
     }
 
     /* Spotlights use the same artist names and collections as the directory. */

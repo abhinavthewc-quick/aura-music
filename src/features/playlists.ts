@@ -1,9 +1,9 @@
-import { state, $ } from '../core/state';
+import { state, $, rebuildSongs } from '../core/state';
 import { toast, getSavedUserName } from '../core/dom';
 import { goTab, showPlaylistTab } from '../ui/nav';
-import { goToSearchCategory } from './search';
+import { goToSearchCategory, searchYouTube } from './search';
 import { findSongById, playTrackSequence, renderUpNext } from './queue';
-import { restoreLocalFile, songItemHTML } from './library';
+import { restoreLocalFile, songItemHTML, persistAddedSongs } from './library';
 import { findSmartPlaylist, getSmartPlaylists, type SmartPlaylist } from './smart-playlists';
 import { resolveTrackSnapshot, snapshotTrack, stableTrackRef, trackAvailable } from '../core/track-identity';
 import {
@@ -11,6 +11,7 @@ import {
   parsePlaylistStore, normalizePlaylist, decodePlaylistFile, encodePlaylistFile, PlaylistDataError,
   type Playlist, type PlaylistStore, type PlaylistTrackRef,
 } from '../core/playlist-data';
+import { parseImportedPlaylist, type ImportedTrack, type ImportedPlaylist } from '../core/playlist-import';
 
 type PlaylistEntry = {
   ref: PlaylistTrackRef;
@@ -21,6 +22,10 @@ type PlaylistEntry = {
 let currentPlaylistId: string | null = null;
 let editingPlaylistId: string | null = null;
 let pendingTrackRef: PlaylistTrackRef | null = null;
+/* The "Add songs" list under a playlist shows a moving window of the library,
+   so the refresh button never repeats the same ten songs. */
+let suggestionOffset = 0;
+let suggestionQuery = '';
 let pendingRelink: { playlistId: string; ref: string } | null = null;
 let playlistChannel: BroadcastChannel | null = null;
 
@@ -269,14 +274,20 @@ export function renderPlaylistsPage(): void {
   host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><div class="playlists-page-head">
     <div><h2>Playlists</h2><p>Your collections, in the order you choose.</p></div>
     <div class="playlists-page-actions">
-      <button class="playlist-secondary-btn" type="button" data-import-playlist aria-label="Import a playlist file" ${storageError ? 'disabled' : ''}><i class="fa-solid fa-file-import"></i><span>Import</span></button>
+      <button class="playlist-secondary-btn" type="button" data-import-playlist aria-label="Import a playlist file" title="Import a TXT, CSV or Aura playlist file" ${storageError ? 'disabled' : ''}><i class="fa-solid fa-file-import"></i><span>Import</span></button>
       <button class="playlist-create-btn" type="button" data-create-playlist aria-label="Create a playlist" ${storageError ? 'disabled' : ''}><i class="fa-solid fa-plus"></i><span>New playlist</span></button>
     </div></div>
     ${storageError ? `<div class="playlists-empty" role="alert"><h3>Saved playlists need attention</h3><p>${esc(storageError)}</p><button class="playlist-secondary-btn" type="button" data-recovery-copy>Download recovery copy</button></div>`
     : playlists.length ? `<div class="playlists-grid">${playlists.map((playlist) => `<article class="playlist-card">
       <button class="playlist-card-open" type="button" data-playlist-id="${esc(playlist.id)}" aria-label="Open ${esc(playlist.title)}">
         ${coversMarkup(playlist,'playlist-card-cover')}<span class="playlist-card-copy"><strong>${esc(playlist.title)}</strong><small>${esc(playlistSummary(playlist))}</small></span>
-      </button><button class="playlist-card-menu" type="button" data-edit-playlist="${esc(playlist.id)}" aria-label="Edit ${esc(playlist.title)}"><i class="fa-solid fa-ellipsis"></i></button>
+      </button><div class="playlist-card-menu-wrap">
+        <button class="playlist-card-menu" type="button" data-playlist-menu="${esc(playlist.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="More options for ${esc(playlist.title)}"><i class="fa-solid fa-ellipsis"></i></button>
+        <div class="playlist-card-pop" role="menu" hidden>
+          <button type="button" role="menuitem" data-edit-playlist="${esc(playlist.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit details</span></button>
+          <button type="button" role="menuitem" data-delete-playlist="${esc(playlist.id)}"><i class="fa-solid fa-trash" aria-hidden="true"></i><span>Delete playlist</span></button>
+        </div>
+      </div>
     </article>`).join('')}</div>` : `<div class="playlists-empty"><div class="playlists-empty-mark"><i class="fa-solid fa-bars-staggered"></i></div>
       <h3>Build your first playlist</h3><p>Collect tracks in a deliberate order. Playlists stay in this browser until you export them.</p>
       <button class="playlist-create-btn" type="button" data-create-playlist aria-label="Create your first playlist"><i class="fa-solid fa-plus"></i><span>New playlist</span></button></div>`}`;
@@ -284,7 +295,43 @@ export function renderPlaylistsPage(): void {
   host.querySelector<HTMLElement>('[data-import-playlist]')?.addEventListener('click',importPlaylistFile);
   host.querySelector<HTMLElement>('[data-recovery-copy]')?.addEventListener('click',downloadRecoveryCopy);
   host.querySelectorAll<HTMLElement>('[data-playlist-id]').forEach((button) => { button.onclick = () => openPlaylistPage(button.dataset.playlistId); });
-  host.querySelectorAll<HTMLElement>('[data-edit-playlist]').forEach((button) => { button.onclick = () => openPlaylistModal(button.dataset.editPlaylist); });
+  host.querySelectorAll<HTMLElement>('[data-edit-playlist]').forEach((button) => { button.onclick = () => { closePlaylistCardMenus(); openPlaylistModal(button.dataset.editPlaylist); }; });
+  bindPlaylistCardMenus(host);
+}
+
+/* The card's "…" opens a small menu so a playlist can be edited or removed
+   without opening it first. */
+function closePlaylistCardMenus(except: HTMLElement | null = null): void {
+  document.querySelectorAll<HTMLElement>('.playlist-card-pop').forEach((pop) => {
+    if (pop === except) return;
+    pop.hidden = true;
+    pop.closest('.playlist-card-menu-wrap')?.querySelector('[data-playlist-menu]')?.setAttribute('aria-expanded','false');
+  });
+}
+let playlistMenuDocBound = false;
+function bindPlaylistCardMenus(host: HTMLElement): void {
+  if (!playlistMenuDocBound) {
+    playlistMenuDocBound = true;
+    document.addEventListener('click', (event) => {
+      if ((event.target as Element | null)?.closest('.playlist-card-menu-wrap')) return;
+      closePlaylistCardMenus();
+    });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closePlaylistCardMenus(); });
+  }
+  host.querySelectorAll<HTMLElement>('[data-playlist-menu]').forEach((button) => {
+    button.onclick = () => {
+      const pop = button.parentElement?.querySelector<HTMLElement>('.playlist-card-pop');
+      if (!pop) return;
+      const open = pop.hidden;
+      closePlaylistCardMenus(pop);
+      pop.hidden = !open;
+      button.setAttribute('aria-expanded', String(open));
+      pop.querySelector<HTMLElement>('button')?.focus();
+    };
+  });
+  host.querySelectorAll<HTMLElement>('[data-delete-playlist]').forEach((button) => {
+    button.onclick = () => { closePlaylistCardMenus(); void deletePlaylist(button.dataset.deletePlaylist || ''); };
+  });
 }
 
 export function renderSidebarPlaylists(): void {
@@ -445,6 +492,8 @@ export function openPlaylistPage(id: string): void {
     currentPlaylistId = null; goTab('tabPlaylists'); toast('That playlist is no longer available.', 'circle-info'); return;
   }
   currentPlaylistId = id;
+  suggestionOffset = 0;
+  suggestionQuery = '';
   renderPlaylistPage(); showPlaylistTab('tabPlaylist'); window.scrollTo({top:0,behavior:'auto'});
 }
 function renderPlaylistPage(): void {
@@ -487,7 +536,7 @@ function renderPlaylistPage(): void {
     const ref = playlist.tracks.find((item) => item.ref === button.dataset.restoreRef);
     if (ref) restoreLocalFile(ref.ref.startsWith('id:') ? ref.ref.slice(3) : `local_${crypto.randomUUID()}`,ref);
   }; });
-  host.querySelectorAll<HTMLElement>('[data-add-id]').forEach((button) => { button.onclick = () => void addTrackToPlaylist(playlist.id,button.dataset.addId); });
+  bindSuggestions(host,playlist);
   wireTrackDragging(host,playlist.id);
 }
 function renderTrackRow(playlist: Playlist,entry: PlaylistEntry,length: number): string {
@@ -505,12 +554,50 @@ function renderTrackRow(playlist: Playlist,entry: PlaylistEntry,length: number):
     </div><button class="pl-track-remove" type="button" data-remove-ref="${key}" aria-label="Remove ${esc(title)} from ${esc(playlist.title)}"><i class="fa-solid fa-xmark"></i></button>
   </div>`;
 }
+function suggestionPool(playlist: Playlist): any[] {
+  const added = new Set(playlist.tracks.map((ref) => ref.ref));
+  return state.songs.filter((song) => trackAvailable(song) && !added.has(stableTrackRef(song)));
+}
+function suggestionRows(playlist: Playlist): string {
+  const pool = suggestionPool(playlist);
+  const query = suggestionQuery.trim().toLowerCase();
+  let songs: any[] = [];
+  if (query) {
+    songs = pool.filter((song) => `${song.title} ${song.artist}`.toLowerCase().includes(query)).slice(0, 20);
+  } else if (pool.length) {
+    const start = suggestionOffset % pool.length;
+    songs = [...pool.slice(start), ...pool.slice(0, start)].slice(0, 10);
+  }
+  if (!songs.length) return `<div class="pl-empty pl-suggest-empty"><p>${query ? 'No songs match this search.' : 'Every song in your library is already in this playlist.'}</p></div>`;
+  return songs.map((song) => `<div class="pl-track pl-suggestion"><img src="${esc(song.img || '')}" alt="" loading="lazy" decoding="async"><div class="pl-track-meta"><b>${esc(song.title)}</b><span>${esc(song.artist)}</span></div>
+    <button class="pl-add-btn" type="button" data-add-id="${esc(song.id)}" aria-label="Add ${esc(song.title)} to ${esc(playlist.title)}"><i class="fa-solid fa-plus"></i><span>Add</span></button></div>`).join('');
+}
 function renderSuggestions(playlist: Playlist): string {
-  const refs = new Set(playlist.tracks.map((ref) => ref.ref));
-  const suggestions = state.songs.filter((song) => trackAvailable(song) && !refs.has(stableTrackRef(song))).slice(0,10);
-  return suggestions.length ? `<section class="pl-content-section pl-suggestions"><div class="pl-section-head"><h3>From your library</h3><span>Add tracks</span></div><div class="pl-track-list">
-    ${suggestions.map((song) => `<div class="pl-track pl-suggestion"><img src="${esc(song.img || '')}" alt="" loading="lazy" decoding="async"><div class="pl-track-meta"><b>${esc(song.title)}</b><span>${esc(song.artist)}</span></div>
-      <button class="pl-add-btn" type="button" data-add-id="${esc(song.id)}" aria-label="Add ${esc(song.title)} to ${esc(playlist.title)}"><i class="fa-solid fa-plus"></i><span>Add</span></button></div>`).join('')}</div></section>` : '';
+  return `<section class="pl-content-section pl-suggestions" data-suggestions><div class="pl-section-head"><h3>Add songs</h3><span data-suggest-count>${suggestionPool(playlist).length} available</span></div>
+    <label class="pl-suggest-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" data-suggest-input value="${esc(suggestionQuery)}" placeholder="Search songs to add" aria-label="Search songs to add" autocomplete="off"></label>
+    <div class="pl-track-list" data-suggest-list>${suggestionRows(playlist)}</div>
+    <button class="pl-suggest-refresh" type="button" data-suggest-refresh><i class="fa-solid fa-rotate" aria-hidden="true"></i><span>Load other songs</span></button></section>`;
+}
+/* The search box and the refresh button repaint only the suggestion list, so
+   the rest of the page and the scroll position stay where they are. */
+function bindSuggestions(host: HTMLElement, playlist: Playlist): void {
+  const section = host.querySelector<HTMLElement>('[data-suggestions]');
+  if (!section) return;
+  const list = section.querySelector<HTMLElement>('[data-suggest-list]');
+  const count = section.querySelector<HTMLElement>('[data-suggest-count]');
+  const paint = () => {
+    if (list) list.innerHTML = suggestionRows(playlist);
+    if (count) count.textContent = `${suggestionPool(playlist).length} available`;
+  };
+  section.querySelector<HTMLElement>('[data-suggest-refresh]')?.addEventListener('click', () => { suggestionOffset += 10; paint(); });
+  section.querySelector<HTMLInputElement>('[data-suggest-input]')?.addEventListener('input', (event) => {
+    suggestionQuery = (event.target as HTMLInputElement).value;
+    paint();
+  });
+  list?.addEventListener('click', (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLElement>('[data-add-id]');
+    if (button?.dataset.addId) void addTrackToPlaylist(playlist.id, button.dataset.addId);
+  });
 }
 function wireTrackDragging(host: HTMLElement,id: string): void {
   let source: string | null = null;
@@ -694,12 +781,16 @@ export async function playlistPageShare(): Promise<void> {
 }
 export function playlistPageMore(): void { void playlistPageShare(); }
 export function importPlaylistFile(): void {
-  const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,application/json';
+  const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,.txt,.csv,.tsv,application/json,text/plain,text/csv';
   input.onchange = async () => {
     const file = input.files?.[0]; if (!file) return;
     try {
       if (file.size > MAX_IMPORT_BYTES) throw new PlaylistDataError('That playlist file is too large.');
-      const imported = decodePlaylistFile(await file.text(),state.songs);
+      const content = await file.text();
+      if (!content.trim().startsWith('{')) { await importTextPlaylist(content,file); return; }
+      setImportProgress('Reading playlist file…');
+      await nextFrame();
+      const imported = decodePlaylistFile(content,state.songs);
       const available = playlistEntries(imported).filter((entry) => entry.song).length;
       const missing = imported.tracks.length - available;
       if (!window.confirm(`Import “${imported.title}”?\n\n${imported.tracks.length} tracks; ${available} available${missing ? `; ${missing} will stay as unavailable until you restore or relink them` : ''}.\nAudio files are not included.`)) return;
@@ -712,6 +803,186 @@ export function importPlaylistFile(): void {
     } catch (error) { toast(error instanceof PlaylistDataError ? error.message : 'This is not a valid Aura playlist file.', 'triangle-exclamation'); }
   };
   input.click();
+}
+
+/* TXT and CSV files from other apps list song names only. Each row is matched
+   against the library first; what is left is looked up on YouTube, so the
+   imported playlist plays even when Aura does not own the track. */
+const MAX_YOUTUBE_LOOKUPS = 40;
+const YOUTUBE_LOOKUP_BATCH = 4;
+
+/* A long import makes many lookups. The panel shows how far it has gone, so
+   the page never looks frozen and the user can see that work is still going. */
+let importProgressEl: HTMLElement | null = null;
+let importBusy = false;
+function ensureImportProgress(): HTMLElement {
+  if (importProgressEl?.isConnected) return importProgressEl;
+  const panel = document.createElement('div');
+  panel.className = 'pl-import-progress';
+  panel.setAttribute('role', 'status');
+  panel.setAttribute('aria-live', 'polite');
+  panel.innerHTML = `<div class="pl-import-progress-head"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span data-import-progress-text>Importing playlist…</span><b data-import-progress-count></b></div>
+    <div class="pl-import-progress-track"><span data-import-progress-bar></span></div>`;
+  document.body.appendChild(panel);
+  importProgressEl = panel;
+  return panel;
+}
+function setImportProgress(text: string, done = 0, total = 0): void {
+  const panel = ensureImportProgress();
+  panel.hidden = false;
+  panel.querySelector('[data-import-progress-text]')!.textContent = text;
+  panel.querySelector('[data-import-progress-count]')!.textContent = total ? `${done}/${total}` : '';
+  const percent = total ? Math.round((done / total) * 100) : 0;
+  (panel.querySelector('[data-import-progress-bar]') as HTMLElement).style.width = `${total ? percent : 100}%`;
+  panel.setAttribute('aria-label', `${text} ${total ? `${done} of ${total}` : ''}`.trim());
+}
+function hideImportProgress(): void {
+  importProgressEl?.remove();
+  importProgressEl = null;
+}
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+function normalizedName(value: unknown): string {
+  return String(value || '').toLowerCase()
+    .replace(/\((?:feat|ft|with|from)[^)]*\)|\[[^\]]*\]/g,' ')
+    .replace(/[^\p{L}\p{N}]+/gu,' ')
+    .replace(/\s+/g,' ')
+    .trim();
+}
+function trigrams(value: string): Set<string> {
+  const text = ` ${normalizedName(value)} `;
+  const grams = new Set<string>();
+  for (let index = 0; index + 3 <= text.length; index += 1) grams.add(text.slice(index,index + 3));
+  return grams;
+}
+/* Names differ in small ways between apps ("Vanaajaalam" / "Vaanaajaalam"),
+   so title similarity compares three-letter pieces, not exact strings. */
+function titleRelevance(left: string,right: string): number {
+  const a = trigrams(left), b = trigrams(right);
+  if (!a.size || !b.size) return 0;
+  let shared = 0;
+  a.forEach((gram) => { if (b.has(gram)) shared += 1; });
+  return shared / a.size;
+}
+function artistMatches(left: string,right: string): boolean {
+  if (!left || !right) return false;
+  return left === right || left.includes(right) || right.includes(left);
+}
+function scoreLibraryTrack(title: string,artist: string): { song: any; score: number } | null {
+  const wantedTitle = normalizedName(title), wantedArtist = normalizedName(artist);
+  if (!wantedTitle) return null;
+  let best: any = null, bestScore = 0;
+  for (const song of state.songs) {
+    if (!trackAvailable(song)) continue;
+    const songTitle = normalizedName(song.title);
+    if (!songTitle) continue;
+    let score = titleRelevance(wantedTitle,songTitle) * 100;
+    if (songTitle === wantedTitle) score = 100;
+    const songArtist = normalizedName(song.artist);
+    if (artistMatches(songArtist,wantedArtist)) score += 25;
+    else if (wantedArtist) score -= 15;
+    if (score > bestScore) { bestScore = score; best = song; }
+  }
+  return bestScore >= 70 ? { song: best, score: bestScore } : null;
+}
+function findImportedMatch(track: ImportedTrack): any | null {
+  const direct = scoreLibraryTrack(track.title,track.artist);
+  /* A plain "A - B" line does not say which half is the song name, so both
+     readings compete and the stronger library match wins. */
+  if (!track.plain || !track.artist) return direct?.song ?? null;
+  const swapped = scoreLibraryTrack(track.artist,track.title);
+  if (swapped && (!direct || swapped.score > direct.score)) return swapped.song;
+  return direct?.song ?? null;
+}
+async function findYouTubeSong(title: string,artist: string): Promise<any | null> {
+  /* A line like "Ed Sheeran - Shape of You" does not say which half is the
+     song, so both readings are scored and the closest video wins. */
+  const orders: Array<[string,string]> = artist ? [[title,artist],[artist,title]] : [[title,'']];
+  const query = [title,artist].filter(Boolean).join(' ').trim();
+  if (query.length < 2) return null;
+  let best: { videoId: string; title: string; artist: string; thumbnail: string; durationSeconds: number } | null = null;
+  let bestScore = 0;
+  for (const hit of await searchYouTube(query)) {
+    if (!hit.videoId) continue;
+    for (const [wantedTitle,other] of orders) {
+      const relevance = titleRelevance(wantedTitle,hit.title);
+      if (relevance < 0.4) continue;
+      const otherMatch = !!other && (artistMatches(normalizedName(hit.artist),normalizedName(other)) || titleRelevance(other,hit.title) >= 0.6);
+      const score = relevance + (otherMatch ? 0.25 : 0);
+      if (score > bestScore) { bestScore = score; best = hit; }
+    }
+  }
+  if (!best) return null;
+  const existing = state.songs.find((song) => song.isYouTube && String(song.videoId) === best?.videoId);
+  if (existing) return existing;
+  return {
+    id: `youtube-${best.videoId}`, title: best.title || title, artist: best.artist || artist || 'YouTube',
+    img: best.thumbnail || '', videoId: best.videoId, url: '', isLocal: false, isHF: false, isYouTube: true,
+    missing: false, favorite: false, duration: best.durationSeconds || 0,
+  };
+}
+async function importTextPlaylist(content: string,file: File): Promise<void> {
+  const parsed = parseImportedPlaylist(content,file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' '));
+  if (!parsed.tracks.length) throw new PlaylistDataError('No song names were found in this file. Use one song per line, or a CSV with Title and Artist columns.');
+  if (importBusy) throw new PlaylistDataError('An import is already running. Wait for it to finish.');
+  importBusy = true;
+  try {
+    await runTextImport(parsed);
+  } finally {
+    importBusy = false;
+    hideImportProgress();
+  }
+}
+async function runTextImport(parsed: ImportedPlaylist): Promise<void> {
+  const wanted = parsed.tracks.slice(0,MAX_TRACKS_PER_PLAYLIST);
+  const refs: PlaylistTrackRef[] = [];
+  const seen = new Set<string>();
+  const pending: ImportedTrack[] = [];
+  const keep = (song: any) => {
+    const ref = snapshotTrack(song);
+    if (!ref.ref || seen.has(ref.ref)) return;
+    seen.add(ref.ref); refs.push(ref);
+  };
+  setImportProgress(`Reading “${parsed.title}”…`,0,wanted.length);
+  await nextFrame();
+  for (const track of wanted) {
+    const match = findImportedMatch(track);
+    if (match) keep(match); else pending.push(track);
+  }
+  const newSongs: any[] = [];
+  let youTubeCount = 0;
+  const lookups = pending.slice(0,MAX_YOUTUBE_LOOKUPS);
+  const matchedInLibrary = wanted.length - pending.length;
+  if (lookups.length) setImportProgress(`Searching YouTube for ${lookups.length} song${lookups.length === 1 ? '' : 's'}…`,matchedInLibrary,wanted.length);
+  for (let index = 0; index < lookups.length; index += YOUTUBE_LOOKUP_BATCH) {
+    const batch = lookups.slice(index,index + YOUTUBE_LOOKUP_BATCH);
+    const found = await Promise.all(batch.map((track) => findYouTubeSong(track.title,track.artist)));
+    for (const song of found) {
+      if (!song) continue;
+      if (!state.songs.includes(song) && !newSongs.includes(song)) newSongs.push(song);
+      keep(song); youTubeCount += 1;
+    }
+    setImportProgress(`Searching YouTube…`,Math.min(index + YOUTUBE_LOOKUP_BATCH,lookups.length) + matchedInLibrary,wanted.length);
+  }
+  setImportProgress('Saving playlist…',wanted.length,wanted.length);
+  const missing = wanted.length - refs.length;
+  if (!refs.length) throw new PlaylistDataError('Aura could not find any of these songs in your library or on YouTube.');
+  if (newSongs.length) {
+    state.addedSongs = [...state.addedSongs,...newSongs];
+    persistAddedSongs();
+    rebuildSongs();
+  }
+  const summary = [`${refs.length} song${refs.length === 1 ? '' : 's'} ready`,youTubeCount ? `${youTubeCount} from YouTube` : '',missing ? `${missing} not found` : ''].filter(Boolean).join('; ');
+  if (!window.confirm(`Import “${parsed.title}”?\n\n${summary}.`)) return;
+  const now = Date.now();
+  const created: Playlist = {schemaVersion:2,id:playlistId(),title:parsed.title,description:'Imported from file',createdAt:now,updatedAt:now,tracks:refs};
+  const result = await mutatePlaylists((playlists) => {
+    if (playlists.length >= MAX_PLAYLISTS) throw new PlaylistDataError('Export or delete a playlist before importing another.');
+    playlists.unshift(created); return created.id;
+  });
+  if (result.ok) { toast(`Imported “${created.title}” with ${refs.length} songs.`, 'circle-check'); openPlaylistPage(result.value); }
 }
 
 $('playlistModal')?.addEventListener('click',(event) => { if (event.target === event.currentTarget) closePlaylistModal(); });

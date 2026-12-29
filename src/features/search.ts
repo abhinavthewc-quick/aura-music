@@ -44,9 +44,22 @@ function renderArtistMatches(query: string): void {
   const host = $('searchArtistsList');
   if (!host) return;
   if (!query) { host.hidden = true; host.innerHTML = ''; return; }
-  const artists = getArtistGroups()
-    .filter((group: any) => String(group.name || '').toLocaleLowerCase().includes(query))
-    .slice(0, 4);
+  let artists = getArtistGroups()
+    .filter((group: any) => String(group.name || '').toLocaleLowerCase().includes(query));
+  /* A song title search should still surface the artist behind the match and
+     their other tracks, so pull in the artists credited on the current results
+     when the query itself does not name an artist. */
+  if (!artists.length && currentResults.length) {
+    const matchedArtists = new Set(currentResults.map((song: any) => String(song.artist || '').toLocaleLowerCase().trim()));
+    artists = getArtistGroups().filter((group: any) => matchedArtists.has(String(group.name || '').toLocaleLowerCase().trim()));
+  }
+  const seenArtists = new Set<string>();
+  artists = artists.filter((group: any) => {
+    const key = String(group.key || group.name || '');
+    if (seenArtists.has(key)) return false;
+    seenArtists.add(key);
+    return true;
+  }).slice(0, 4);
   if (!artists.length) { host.hidden = true; host.innerHTML = ''; return; }
   host.hidden = false;
   host.innerHTML = artists.map((group: any) => `<button type="button" class="search-artist-result" data-search-artist="${escapeAttr(group.name)}" aria-label="Open artist ${escapeAttr(group.name)}">
@@ -84,7 +97,7 @@ const escapeAttr = escapeHtmlText;
    directly. Results carry title, artist, artwork and duration; clicking one
    plays the video inside the Aura player and returns to the library when the
    video ends. */
-interface WebResult {
+export interface WebResult {
   videoId: string;
   title: string;
   artist: string;
@@ -216,6 +229,14 @@ async function fetchWebResults(query: string, signal?: AbortSignal): Promise<Web
   }
   if (lastError) throw lastError;
   return [];
+}
+
+/* Other features (playlist import) need the same YouTube lookup without the
+   search panel state. Failures return an empty list. */
+export async function searchYouTube(query: string): Promise<WebResult[]> {
+  const text = String(query || '').trim();
+  if (text.length < 2) return [];
+  try { return await fetchWebResults(text); } catch { return []; }
 }
 
 async function runWebSearch(query: string, token: number, signal?: AbortSignal): Promise<void> {
@@ -351,7 +372,17 @@ export function applySearch(): void {
 
   const query = normalized(input.value);
   const source = query ? state.songs : songsForCategory();
-  currentResults = query ? source.filter((song: any) => haystack(song).includes(query)) : source;
+  let results = query ? source.filter((song: any) => haystack(song).includes(query)) : source;
+  /* A single matching song should still bring along the artist's other tracks,
+     so the listener sees related songs instead of one lone result. */
+  if (query && results.length > 0 && results.length <= 20) {
+    const matchedArtists = new Set(results.map((song: any) => normalized(song.artist)).filter(Boolean));
+    const existing = new Set(results.map((song: any) => String(song.id)));
+    const related = state.songs.filter((song: any) =>
+      matchedArtists.has(normalized(song.artist)) && !existing.has(String(song.id)));
+    if (related.length) results = results.concat(related.slice(0, 12));
+  }
+  currentResults = results;
   const queryKey = `${searchCategory}\u0000${query}`;
   const keepCount = queryKey === lastQueryKey ? Math.min(visibleCount, currentResults.length) : 0;
   lastQueryKey = queryKey;

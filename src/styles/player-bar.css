@@ -13,6 +13,12 @@
 .mini-icon-btn { position: relative; display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-sub); font-size: 16px; }
 .mini-icon-btn:hover { background: var(--hover); color: var(--text); }
 .mini-icon-btn.active { color: var(--accent); }
+/* Desktop sleep timer: the running countdown sits in a small pop above the
+   clock button, and the clock icon steps aside. */
+.mini-sleep-pop { display: none; position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); box-shadow: 0 10px 24px rgba(0, 0, 0, .4); color: var(--text); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; pointer-events: none; }
+.mini-sleep-pop::after { content: ""; position: absolute; top: 100%; left: 50%; width: 8px; height: 8px; border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); background: var(--surface-2); transform: translate(-50%, -4px) rotate(45deg); }
+#miniSleepBtn.is-counting i { display: none; }
+#miniSleepBtn.is-counting .mini-sleep-pop { display: block; }
 .mini-time { color: var(--text-sub); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mini-expand i { transition: transform var(--dur); }
 .mini-expand.open i { transform: rotate(180deg); }
