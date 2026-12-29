@@ -52,11 +52,12 @@
 /* The view switch speaks the same language as the chips on Home and Radio:
    one row of outlined chips, the chosen one lifted by the accent wash. It used
    to be a filled well, which made it read as a second, unrelated control. */
-.lib-seg { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; overflow-x: auto; margin: 24px 0 20px; padding: 2px 0 6px; scrollbar-width: none; }
+.lib-seg { position: relative; display: flex; align-items: center; gap: 4px; width: max-content; max-width: 100%; overflow-x: auto; margin: 24px 0 20px; padding: 2px 0 6px; scrollbar-width: none; isolation: isolate; }
 .lib-seg::-webkit-scrollbar { display: none; }
-.lib-seg-btn { flex: 0 0 auto; min-height: var(--tap); padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--radius-xs); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 500; transition: background-color var(--dur-fast), color var(--dur-fast); }
-.lib-seg-btn:hover { background: var(--hover); color: var(--text); }
-.lib-seg-btn.active { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
+.lib-chip-pill { position: absolute; z-index: 0; top: 2px; bottom: 6px; left: 0; width: 0; border-radius: var(--radius-pill); background: var(--text); box-shadow: 0 2px 10px rgba(0, 0, 0, .35); opacity: 0; pointer-events: none; transition: left .26s cubic-bezier(.3, .9, .3, 1), width .26s cubic-bezier(.3, .9, .3, 1); }
+.lib-seg-btn { position: relative; z-index: 1; flex: 0 0 auto; min-height: var(--tap); padding: 6px 16px; border: 1px solid transparent; border-radius: var(--radius-pill); background: transparent; color: var(--text-sub); font-size: 13px; font-weight: 600; transition: color var(--dur-fast); }
+.lib-seg-btn:hover { color: var(--text); }
+.lib-seg-btn.active, body.light-theme .lib-seg-btn.active { border-color: transparent; background: transparent; color: var(--bg); box-shadow: none; }
 /* A section heading inside a page, sized to match the Home shelf titles. */
 .lib-section-title { margin: 0 0 12px; color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
 .lib-group { margin-bottom: 24px; }
