@@ -1,6 +1,7 @@
 /* Sleep timer dialog: a rounded card over the player with a minute slider and
    an "End of song" pill, like the reference sheet. */
 .sleep-modal { position: fixed; z-index: 1600; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--overlay-scrim); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur), visibility var(--dur); }
+.sleep-modal[hidden] { display: none; }
 .sleep-modal.active { opacity: 1; visibility: visible; pointer-events: auto; }
 .sleep-card { width: min(380px, 100%); padding: 28px 24px 20px; border: 0; border-radius: 28px; background: #46464d; color: #fff; box-shadow: 0 24px 60px rgba(0, 0, 0, .5); transform: translateY(10px); transition: transform var(--dur) var(--ease-out); }
 body.light-theme .sleep-card { background: var(--surface-2); color: var(--text); }

@@ -299,13 +299,54 @@ export interface ManifestEntry {
   g?: string;
 }
 
+export interface VideoMeta {
+  id: string;
+  title?: string;
+  artist?: string;
+}
+
 export type Manifest = {
   v?: number;
   tracks?: Record<string, ManifestEntry>;
   artists?: Record<string, ArtistMeta>;
+  videos?: VideoMeta[];
 };
 
 export const ARTISTS_CACHE_KEY = 'auraHfArtists_v1';
+export const VIDEOS_CACHE_KEY = 'auraHfVideos_v1';
+
+function cleanVideoList(raw: unknown): VideoMeta[] {
+  if (!Array.isArray(raw)) return [];
+  const out: VideoMeta[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const v = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const id = String(v.id || '').trim();
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      title: String(v.title || '').trim().slice(0, 200),
+      artist: String(v.artist || '').trim().slice(0, 200),
+    });
+    if (out.length >= 60) break;
+  }
+  return out;
+}
+
+function rememberVideos(raw: unknown): void {
+  if (!Array.isArray(raw)) return;
+  try { localStorage.setItem(VIDEOS_CACHE_KEY, JSON.stringify(cleanVideoList(raw))); } catch { /* quota */ }
+}
+
+/** Music videos picked in the admin panel, in the order the admin saved them. */
+export function readFeaturedVideos(): VideoMeta[] {
+  try {
+    return cleanVideoList(JSON.parse(localStorage.getItem(VIDEOS_CACHE_KEY) || '[]'));
+  } catch {
+    return [];
+  }
+}
 
 export function readArtistsCache(): Record<string, ArtistMeta> {
   try {
@@ -498,6 +539,7 @@ export async function fetchHfCatalog(): Promise<any[]> {
           localStorage.setItem(ARTISTS_CACHE_KEY, JSON.stringify(manifest.artists));
         } catch { /* quota */ }
       }
+      if (Array.isArray(manifest.videos)) rememberVideos(manifest.videos);
     } catch { /* keep empty — filename parse still works */ }
   }
 
@@ -545,6 +587,7 @@ export async function fetchCatalog(): Promise<any[]> {
     const pending = boot ?? fetch(EDGE_CATALOG_URL, { headers: { accept: 'application/json' } })
       .then((r) => (r.ok ? r.json() : null));
     const data = await withTimeout(pending, EDGE_TIMEOUT_MS);
+    if (data && Array.isArray((data as any).videos)) rememberVideos((data as any).videos);
     const tracks = tracksFromCatalogResponse(data);
     if (tracks) {
       rememberCatalog(tracks);

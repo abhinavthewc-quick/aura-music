@@ -40,6 +40,7 @@
       <button type="button" class="adm-tab" data-panel="panelLibrary"><i class="fa-solid fa-music"></i> Library <span class="adm-tabcount" id="libTabCount" hidden></span></button>
       <button type="button" class="adm-tab" data-panel="panelProcessing"><i class="fa-solid fa-sliders"></i> Audio processing</button>
       <button type="button" class="adm-tab" data-panel="panelArtists"><i class="fa-solid fa-users"></i> Artists <span class="adm-tabcount" id="artistsTabCount" hidden></span></button>
+      <button type="button" class="adm-tab" data-panel="panelVideos"><i class="fa-solid fa-film"></i> Music videos <span class="adm-tabcount" id="videosTabCount" hidden></span></button>
       <button type="button" class="adm-tab" data-panel="panelDiscord"><i class="fa-brands fa-discord"></i> Discord <span class="adm-tabcount" id="discordTabCount" hidden></span></button>
       <button type="button" class="adm-tab" data-panel="panelSettings"><i class="fa-solid fa-gear"></i> Settings</button>
     </nav>
@@ -184,6 +185,30 @@
       <div class="adm-artists-grid" id="artistGrid"><span class="adm-chip dim">loading artists…</span></div>
     </section>
     </div><!-- /panelArtists -->
+
+    <!-- Music videos tab: pick YouTube links for Home -->
+    <div class="adm-panel" id="panelVideos" hidden>
+    <section class="adm-card adm-span2 adm-gated" id="videosCard" hidden>
+      <h2><span class="adm-num"><i class="fa-solid fa-film" style="font-size:11px"></i></span> Music videos <span class="adm-libhead-sub" id="videosHeadSub"></span>
+        <button type="button" class="adm-btn ghost small" id="videosRefreshBtn">Refresh</button>
+      </h2>
+      <p class="adm-hint">Paste YouTube links of music videos. They show first in the <b>Music videos for you</b> row on Home, in this order. Clicking a card opens the video on YouTube in a new tab. Saving updates the home manifest (about 1 minute to appear on the site).</p>
+
+      <div class="adm-searchbar">
+        <input id="videoUrlInput" class="adm-input" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=… or https://youtu.be/…" autocomplete="off" spellcheck="false" aria-label="YouTube video link">
+        <button type="button" class="adm-btn primary" id="videoAddBtn"><i class="fa-solid fa-plus"></i> Add video</button>
+      </div>
+
+      <div class="adm-preview" id="videoList"></div>
+
+      <div class="adm-row adm-row-wrap">
+        <button type="button" class="adm-btn primary" id="videoSaveBtn"><i class="fa-solid fa-floppy-disk"></i> Save music videos</button>
+        <span class="adm-count" id="videoDirtyHint"></span>
+      </div>
+      <div class="adm-status" id="videoStatus"></div>
+      <p class="adm-flow"><i class="fa-solid fa-arrow-right-long"></i> The order in this list is the order on Home. Remove a video to take it off Home.</p>
+    </section>
+    </div><!-- /panelVideos -->
 
     <!-- Settings tab -->
     <div class="adm-panel" id="panelSettings" hidden>

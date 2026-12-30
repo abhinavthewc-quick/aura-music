@@ -176,10 +176,31 @@ async function hfBatch(env: Env, ops: Record<string, unknown>[]): Promise<any> {
    hard timeout so a slow CDN never stalls an admin action; never fatal. */
 type ManifestTracks = Record<string, Record<string, unknown>>;
 type ManifestArtists = Record<string, Record<string, unknown>>;
+interface ManifestVideo { id: string; title: string; artist: string }
 interface ManifestData {
   v?: number;
   tracks: ManifestTracks;
   artists: ManifestArtists;
+  videos: ManifestVideo[];
+}
+const MAX_MANIFEST_VIDEOS = 60;
+function normalizeVideos(raw: unknown): ManifestVideo[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ManifestVideo[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const v = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const id = String(v.id || '').trim();
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      title: String(v.title || '').trim().slice(0, 200),
+      artist: String(v.artist || '').trim().slice(0, 200),
+    });
+    if (out.length >= MAX_MANIFEST_VIDEOS) break;
+  }
+  return out;
 }
 let manifestMem: { data: ManifestData; at: number } | null = null;
 const MANIFEST_TTL_MS = 30_000;
@@ -189,15 +210,16 @@ async function hfManifest(env: Env): Promise<ManifestData> {
     const res = await fetch(`https://huggingface.co/buckets/${hfBucketId(env)}/resolve/manifest.json`, {
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return { v: 1, tracks: {}, artists: {} };
+    if (!res.ok) return { v: 1, tracks: {}, artists: {}, videos: [] };
     const data: any = await res.json();
     const tracks = data && typeof data.tracks === 'object' ? (data.tracks as ManifestTracks) : {};
     const artists = data && typeof data.artists === 'object' ? (data.artists as ManifestArtists) : {};
-    const out: ManifestData = { v: data?.v || 1, tracks, artists };
+    const videos = normalizeVideos(data?.videos);
+    const out: ManifestData = { v: data?.v || 1, tracks, artists, videos };
     manifestMem = { data: out, at: Date.now() };
     return out;
   } catch {
-    return manifestMem ? manifestMem.data : { v: 1, tracks: {}, artists: {} };
+    return manifestMem ? manifestMem.data : { v: 1, tracks: {}, artists: {}, videos: [] };
   }
 }
 
@@ -1329,7 +1351,7 @@ export const onRequestPost = async ({ request, env, ctx }: {
         const tracks = m.tracks;
         const existing = tracks[vid] || {};
         const updatedTracks = { ...tracks, [vid]: { ...existing, ...fields } };
-        const manifest = { v: 1, tracks: updatedTracks, artists: m.artists || {} };
+        const manifest = { v: 1, tracks: updatedTracks, artists: m.artists || {}, videos: m.videos || [] };
         const stagedPath = `${STAGING_DIR}/manifest-${Date.now().toString(36)}.json`;
         try {
           await gh(env, `/repos/${REPO}/contents/${stagedPath}`, {
@@ -1395,7 +1417,7 @@ export const onRequestPost = async ({ request, env, ctx }: {
           artists[newName.toLowerCase()] = { ...profile, name: newName };
         }
 
-        const manifest = { v: 1, tracks, artists };
+        const manifest = { v: 1, tracks, artists, videos: m.videos || [] };
         const stagedPath = `${STAGING_DIR}/manifest-${Date.now().toString(36)}.json`;
         try {
           await gh(env, `/repos/${REPO}/contents/${stagedPath}`, {
@@ -1447,7 +1469,7 @@ export const onRequestPost = async ({ request, env, ctx }: {
           tracks[vid] = { ...existing, ...fields };
           count++;
         }
-        const manifest = { v: 1, tracks, artists: m.artists || {} };
+        const manifest = { v: 1, tracks, artists: m.artists || {}, videos: m.videos || [] };
         const stagedPath = `${STAGING_DIR}/manifest-${Date.now().toString(36)}.json`;
         try {
           await gh(env, `/repos/${REPO}/contents/${stagedPath}`, {
@@ -1475,6 +1497,54 @@ export const onRequestPost = async ({ request, env, ctx }: {
         }
         manifestMem = { data: manifest, at: Date.now() };
         return json({ ok: true, dispatched: true, count });
+      }
+
+      /* ----- Home "Music videos for you" picks: the admin pastes YouTube
+         links and their order is kept in manifest.json, so they show first on
+         Home ahead of the automatic library videos. ----- */
+      case 'videos': {
+        const m = await hfManifest(env);
+        return json({ videos: m.videos });
+      }
+
+      case 'videosSet': {
+        if (!Array.isArray(body.videos)) return json({ error: 'videos array required' }, 400);
+        if (body.videos.length > MAX_MANIFEST_VIDEOS) {
+          return json({ error: `too many videos (max ${MAX_MANIFEST_VIDEOS})` }, 400);
+        }
+        const videos = normalizeVideos(body.videos);
+        if (videos.length !== body.videos.length) {
+          return json({ error: 'each video needs a valid 11-character YouTube ID, with no duplicates' }, 400);
+        }
+        const m = await hfManifest(env);
+        const manifest = { v: 1, tracks: m.tracks, artists: m.artists, videos };
+        const stagedPath = `${STAGING_DIR}/manifest-${Date.now().toString(36)}.json`;
+        try {
+          await gh(env, `/repos/${REPO}/contents/${stagedPath}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              message: `chore: update home music videos (${videos.length})`,
+              content: toB64Utf8(JSON.stringify(manifest, null, 1)),
+              branch: 'main',
+            }),
+          });
+        } catch (e) {
+          throw new Error('could not stage manifest in repo — ' + (e as Error).message);
+        }
+        try {
+          await gh(env, `/repos/${REPO}/actions/workflows/${MANAGE_WORKFLOW_FILE}/dispatches`, {
+            method: 'POST',
+            body: JSON.stringify({
+              ref: 'main',
+              inputs: { op: 'manifest', staged_path: stagedPath, target_path: 'manifest.json' },
+            }),
+          });
+        } catch (e) {
+          await cleanupStaged(env, stagedPath);
+          throw e;
+        }
+        manifestMem = { data: { ...manifest, videos }, at: Date.now() };
+        return json({ ok: true, dispatched: true, videos });
       }
 
       case 'expand': {

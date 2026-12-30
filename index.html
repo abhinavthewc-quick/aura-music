@@ -150,7 +150,7 @@ try {
     </div>
   </div>
 
-  <div class="sleep-modal" id="sleepTimerModal" role="dialog" aria-modal="true" aria-labelledby="sleepTimerTitle" aria-hidden="true">
+  <div class="sleep-modal" id="sleepTimerModal" role="dialog" aria-modal="true" aria-labelledby="sleepTimerTitle" aria-hidden="true" hidden>
     <div class="sleep-card">
       <h3 class="sleep-title" id="sleepTimerTitle">Sleep timer</h3>
       <p class="sleep-value" id="sleepTimerValue">30 minutes</p>
@@ -560,7 +560,7 @@ try {
             <h2 class="ytm-section-title">Quick picks</h2>
           </div>
           <div class="ytm-head-actions">
-            <button type="button" class="ytm-play-all-btn" id="quickPicksPlayAllBtn" onclick="shuffleAll()"><i class="fa-solid fa-play" style="font-size:11px;margin-right:6px"></i>Play all</button>
+            <button type="button" class="ytm-play-all-btn" id="quickPicksPlayAllBtn" onclick="shuffleAll()"><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play all</span></button>
             <button type="button" class="ytm-nav-chevron" id="quickPrevBtn" title="Previous page" aria-label="Previous"><i class="fa-solid fa-chevron-left"></i></button>
             <button type="button" class="ytm-nav-chevron" id="quickNextBtn" title="Next page" aria-label="Next"><i class="fa-solid fa-chevron-right"></i></button>
           </div>
@@ -765,7 +765,7 @@ try {
             <h2 class="ytm-section-title">Music videos for you</h2>
           </div>
           <div class="ytm-head-actions">
-            <button type="button" class="ytm-play-all-btn" id="homeVideosPlayAllBtn" data-videos-play-all><i class="fa-solid fa-play" aria-hidden="true"></i>Play all</button>
+            <button type="button" class="ytm-play-all-btn" id="homeVideosPlayAllBtn" data-videos-play-all><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play all</span></button>
             <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="homeVideosRail" title="Previous videos" aria-label="Previous videos"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
             <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="homeVideosRail" title="Next videos" aria-label="Next videos"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
           </div>
