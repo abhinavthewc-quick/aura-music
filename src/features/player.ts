@@ -347,7 +347,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       auraYTPoster='';
     }
 
-    export async function playYouTubeInsideAura(videoId,title,poster,liked=false,autoPlay=true,selectedSong?:any){
+    export async function playYouTubeInsideAura(videoId,title,poster,liked=false,autoPlay=true,selectedSong?:any,initialView:'song'|'video'='song'){
       if(!/^[A-Za-z0-9_-]{11}$/.test(String(videoId))){toast('The YouTube video ID is invalid.','triangle-exclamation');return;}
       stopAuraYouTube();
       const generation = youtubeGeneration;
@@ -408,7 +408,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       art.innerHTML=`<img id="fullImg" class="yt-cover" src="${escapeHtml(auraYTPoster)}" alt="" decoding="async"><div id="auraYTFrameHost" class="yt-frame-host" style="width:100%;height:100%;background:#000"></div>`;
       const viewToggle = $('ytViewToggle');
       if (viewToggle) viewToggle.hidden = false;
-      setYouTubeView('song');
+      setYouTubeView(initialView);
       refreshTrackMetadata(state.songs[idx]);
       updatePlayState();
       setupMainMediaSession();
@@ -465,8 +465,13 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
                 if (sleepTimerShouldStopAfterTrack()) return;
                 if (roomModeActive()) return;
                 /* A song found on the web is only a visit: when it ends the
-                   library takes over again. */
-                if (state.songs[state.currentIndex]?.isWebResult) { playLibraryAfterWeb(); return; }
+                   library takes over again. Home video playlists get the
+                   next video first. */
+                if (state.songs[state.currentIndex]?.isWebResult) {
+                  if ((globalThis as any).__auraHomeVideoNext?.()) return;
+                  playLibraryAfterWeb();
+                  return;
+                }
                 if (auraSettings.autoplayNext || state.repeatMode === 'one') {
                   playNext(false, 'ended');
                 }
