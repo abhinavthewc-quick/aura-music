@@ -112,9 +112,12 @@
 /* Playlist page hero: the cover sits on top, then the name, a count pill and
    the round actions, like a streaming playlist page. A blurred copy of the
    cover lights the top of the page, like album and film pages. */
-.pl-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 28px; }
-.pl-hero-glow { position: absolute; z-index: -1; top: -56px; left: 50%; width: min(560px, 92vw); height: 360px; overflow: hidden; border-radius: 50%; opacity: .5; filter: blur(72px); pointer-events: none; transform: translateX(-50%); }
-.pl-hero-glow img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pl-hero { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 28px; }
+/* Blurred cover spill behind the hero, the same light as album and film pages. */
+.pl-hero-glow { position: absolute; z-index: 0; top: -34px; right: -16px; left: -16px; height: 118%; overflow: hidden; opacity: .55; filter: blur(48px) saturate(1.5); pointer-events: none; }
+.pl-hero-glow img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.18); }
+.pl-hero > :not(.pl-hero-glow) { position: relative; z-index: 1; }
+body.light-theme .pl-hero-glow { opacity: .3; }
 .pl-hero-info { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
 .pl-hero .pl-cover { flex: 0 0 auto; width: min(248px, 60vw); margin-bottom: 22px; border-radius: var(--radius-md); box-shadow: 0 18px 48px rgba(0, 0, 0, .45); }
 body.light-theme .pl-hero .pl-cover { box-shadow: 0 18px 40px rgba(0, 0, 0, .18); }

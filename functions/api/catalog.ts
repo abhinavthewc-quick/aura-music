@@ -122,10 +122,12 @@ export const onRequestGet = async ({ request, env, waitUntil }: Context): Promis
     if (!tracks.length) throw new Error('catalogue compiled empty');
 
     const artists = (manifest as any)?.artists;
+    const videos = (manifest as any)?.videos;
     const body = JSON.stringify({
       v: 1,
       tracks: tracks.map(compactTrack),
       artists: artists && typeof artists === 'object' ? artists : undefined,
+      videos: Array.isArray(videos) ? videos : undefined,
       builtAt: Date.now(),
     });
     const response = new Response(body, {

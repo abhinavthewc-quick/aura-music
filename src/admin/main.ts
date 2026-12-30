@@ -33,7 +33,7 @@ const searchStatus = $('searchStatus');
 const searchModes = $('searchModes');
 const toastHost = $('toastHost');
 const gatedSections = Array.from(document.querySelectorAll<HTMLElement>('.adm-gated'));
-const adminPanels = ['panelAdd','panelLibrary','panelProcessing','panelArtists','panelDiscord','panelSettings'];
+const adminPanels = ['panelAdd','panelLibrary','panelProcessing','panelArtists','panelVideos','panelDiscord','panelSettings'];
 
 /* ---------- toast ---------- */
 function toast(msg: string, kind: 'ok' | 'err' | '' = '') {
@@ -192,6 +192,7 @@ function switchTab(panelId: string): void {
   if (panelId === 'panelProcessing') audioProcessing.show();
   else audioProcessing.hide();
   if (panelId === 'panelArtists') void loadArtistsManager();
+  if (panelId === 'panelVideos') void loadVideosManager();
   if (panelId === 'panelDiscord') void initDiscord();
   if (panelId === 'panelSettings') {
     const cfg = document.getElementById('configCard') as HTMLDetailsElement | null;
@@ -1644,6 +1645,134 @@ async function loadArtistsManager(force = false): Promise<void> {
   }
 }
 
+/* ---------- music videos tab: YouTube picks for the Home video rail ----------
+   The panel saves an ordered list of YouTube links into manifest.json
+   (videosSet). Home reads it and shows these cards first. */
+interface AdminVideo { id: string; title: string; artist: string }
+let adminVideos: AdminVideo[] = [];
+let adminVideosDirty = false;
+let adminVideosLoaded = false;
+const MAX_ADMIN_VIDEOS = 60;
+
+function videoIdFromLink(raw: string): string {
+  const text = (raw || '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(text)) return text;
+  const m = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/|v\/))([A-Za-z0-9_-]{11})/.exec(text);
+  return m ? m[1] : '';
+}
+
+function renderVideoList(): void {
+  const host = $('videoList');
+  host.innerHTML = '';
+  const badge = $('videosTabCount');
+  badge.hidden = !adminVideos.length;
+  badge.textContent = String(adminVideos.length);
+  $('videosHeadSub').textContent = adminVideos.length
+    ? `${adminVideos.length} video${adminVideos.length === 1 ? '' : 's'}` : '';
+  $('videoDirtyHint').textContent = adminVideosDirty ? 'Unsaved changes — press Save' : '';
+  $<HTMLButtonElement>('videoSaveBtn').disabled = !adminVideosDirty;
+  if (!adminVideos.length) {
+    const empty = document.createElement('span');
+    empty.className = 'adm-chip dim';
+    empty.textContent = 'no music videos picked yet — paste a YouTube link above';
+    host.appendChild(empty);
+    return;
+  }
+  adminVideos.forEach((video, idx) => {
+    const row = document.createElement('div');
+    row.className = 'adm-prev-item';
+    row.innerHTML =
+      '<img alt="" loading="lazy"><div><div class="t"></div><div class="s"></div></div>' +
+      '<button type="button" class="adm-qremove" title="Remove" aria-label="Remove from music videos">×</button>';
+    const img = row.querySelector('img') as HTMLImageElement;
+    img.src = `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`;
+    row.querySelector('.t')!.textContent = `${idx + 1}. ${video.title || video.id}`;
+    row.querySelector('.s')!.textContent =
+      `${video.artist ? video.artist + ' · ' : ''}youtube.com/watch?v=${video.id}`;
+    row.querySelector('.adm-qremove')!.addEventListener('click', () => {
+      adminVideos.splice(idx, 1);
+      adminVideosDirty = true;
+      renderVideoList();
+    });
+    host.appendChild(row);
+  });
+}
+
+async function loadVideosManager(force = false): Promise<void> {
+  if (adminVideosLoaded && !force && !adminVideosDirty) return;
+  const statusEl = $('videoStatus');
+  if (force) setStatus(statusEl, 'Loading music videos…');
+  try {
+    const data = await adminApi<{ videos?: AdminVideo[] }>('videos');
+    adminVideos = (Array.isArray(data.videos) ? data.videos : [])
+      .map((v) => ({ id: String(v?.id || ''), title: String(v?.title || ''), artist: String(v?.artist || '') }))
+      .filter((v) => /^[A-Za-z0-9_-]{11}$/.test(v.id));
+    adminVideosLoaded = true;
+    adminVideosDirty = false;
+    renderVideoList();
+    if (force) {
+      setStatus(statusEl, `${adminVideos.length} music video${adminVideos.length === 1 ? '' : 's'} on Home`, 'ok');
+    }
+  } catch (e) {
+    setStatus(statusEl, '✗ ' + ((e as Error).message || 'could not load music videos'), 'err');
+  }
+}
+
+async function addVideoFromInput(): Promise<void> {
+  const input = $<HTMLInputElement>('videoUrlInput');
+  const statusEl = $('videoStatus');
+  const id = videoIdFromLink(input.value);
+  if (!id) {
+    setStatus(statusEl, '✗ that is not a valid YouTube video link', 'err');
+    return;
+  }
+  if (adminVideos.some((v) => v.id === id)) {
+    setStatus(statusEl, 'That video is already in the list', '');
+    return;
+  }
+  if (adminVideos.length >= MAX_ADMIN_VIDEOS) {
+    setStatus(statusEl, `✗ the list is full (${MAX_ADMIN_VIDEOS} videos max)`, 'err');
+    return;
+  }
+  const item: AdminVideo = { id, title: id, artist: '' };
+  adminVideos.push(item);
+  adminVideosDirty = true;
+  input.value = '';
+  renderVideoList();
+  setStatus(statusEl, 'Reading video title…');
+  try {
+    const res = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const info = await res.json() as { title?: string; author_name?: string };
+    if (info.title) item.title = cleanTitle(String(info.title)).slice(0, 200) || id;
+    if (info.author_name) item.artist = cleanArtist(String(info.author_name)).slice(0, 200);
+    renderVideoList();
+    setStatus(statusEl, 'Added — press Save music videos to publish', 'ok');
+  } catch {
+    setStatus(statusEl, 'Added — could not read the title; Save will still publish the video', '');
+  }
+}
+
+async function saveVideos(): Promise<void> {
+  const statusEl = $('videoStatus');
+  setStatus(statusEl, 'Saving music videos…');
+  try {
+    const data = await adminApi<{ videos?: AdminVideo[] }>('videosSet', { videos: adminVideos });
+    if (Array.isArray(data.videos)) adminVideos = data.videos;
+    adminVideosDirty = false;
+    renderVideoList();
+    setStatus(
+      statusEl,
+      `✓ Saved ${adminVideos.length} music video${adminVideos.length === 1 ? '' : 's'} — Home updates in about 1 minute`,
+      'ok',
+    );
+    toast('Music videos saved', 'ok');
+  } catch (e) {
+    setStatus(statusEl, '✗ ' + ((e as Error).message || 'could not save music videos'), 'err');
+    renderVideoList();
+  }
+}
+
 function viewArtistSongs(artistName: string): void {
   switchTab('panelLibrary');
   libQuery = artistName;
@@ -2785,6 +2914,17 @@ function bind() {
       return;
     }
   });
+
+  /* Music videos manager */
+  $('videoAddBtn').addEventListener('click', () => { void addVideoFromInput(); });
+  $('videoUrlInput').addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key === 'Enter') {
+      e.preventDefault();
+      void addVideoFromInput();
+    }
+  });
+  $('videoSaveBtn').addEventListener('click', () => { void saveVideos(); });
+  $('videosRefreshBtn').addEventListener('click', () => { void loadVideosManager(true); });
 
   /* Audio Preview Bar */
   initAudioPlayer();

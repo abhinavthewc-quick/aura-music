@@ -501,7 +501,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
           .sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0))[0] || g.songs[0];
         if (custom?.name) g.name = preferredArtistName([[custom.name, 1], [g.name, 0]]);
         const shippedPhoto = knownArtistPhoto(g.name) || [...g.names.keys()].map((name) => knownArtistPhoto(name)).find(Boolean) || '';
-        g.cover = custom?.img || shippedPhoto || sample?.img || g.cover;
+        g.cover = shippedPhoto || custom?.img || sample?.img || g.cover;
         g.bio = custom?.bio || '';
       });
       groups.sort((a, b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name));

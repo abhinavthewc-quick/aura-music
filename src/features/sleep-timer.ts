@@ -158,6 +158,8 @@ function renderDialog(): void {
   document.querySelector('.sleep-slider-wrap')?.classList.toggle('is-disabled', endSelected);
 }
 
+let closeTimer = 0;
+
 export function openSleepTimer(): void {
   if (current.mode === 'duration') {
     draftMode = 'duration';
@@ -172,17 +174,23 @@ export function openSleepTimer(): void {
   renderDialog();
   const modal = $('sleepTimerModal');
   if (modal) {
-    modal.classList.add('active');
+    if (closeTimer) { window.clearTimeout(closeTimer); closeTimer = 0; }
+    modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(() => modal.classList.add('active'));
   }
 }
 
 export function closeSleepTimer(): void {
   const modal = $('sleepTimerModal');
-  if (modal) {
-    modal.classList.remove('active');
-    modal.setAttribute('aria-hidden', 'true');
-  }
+  if (!modal) return;
+  modal.classList.remove('active');
+  modal.setAttribute('aria-hidden', 'true');
+  if (closeTimer) window.clearTimeout(closeTimer);
+  closeTimer = window.setTimeout(() => {
+    closeTimer = 0;
+    if (!modal.classList.contains('active')) modal.hidden = true;
+  }, 240);
 }
 
 export function sleepTimerReset(): void {
