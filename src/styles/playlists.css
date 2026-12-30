@@ -8,6 +8,22 @@
 .playlist-field > span { display: block; margin-bottom: 8px; color: var(--text); font-size: 13px; font-weight: 500; }
 .playlist-field small { color: var(--text-sub); font-weight: 400; }
 .playlist-field input, .playlist-field select { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-xs); background: var(--surface-1); color: var(--text); font-size: 15px; }
+/* Playlist cover picker: gallery upload or a song cover. */
+.playlist-cover-field { margin-bottom: 16px; }
+.playlist-cover-label { display: block; margin-bottom: 8px; color: var(--text); font-size: 13px; font-weight: 500; }
+.playlist-cover-picker { display: flex; align-items: center; gap: 14px; }
+.playlist-cover-preview { display: grid; place-items: center; flex: 0 0 72px; width: 72px; height: 72px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-1); color: var(--text-dim); font-size: 22px; }
+.playlist-cover-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.playlist-cover-controls { flex: 1; min-width: 0; }
+.playlist-cover-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.playlist-cover-buttons .playlist-secondary-btn { padding: 8px 12px; font-size: 12px; }
+.playlist-cover-hint { margin: 8px 0 0; color: var(--text-sub); font-size: 11px; }
+.playlist-cover-songs { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.playlist-cover-songs::-webkit-scrollbar { display: none; }
+.playlist-cover-songs[hidden] { display: none; }
+.playlist-cover-song { flex: 0 0 44px; width: 44px; height: 44px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 10px; background: var(--surface-1); }
+.playlist-cover-song img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.playlist-cover-song.active { border-color: var(--accent); }
 .playlist-field input:focus, .playlist-field select:focus { border-color: var(--accent); }
 .playlist-error { margin: 0 0 12px; color: var(--danger); font-size: 13px; }
 .playlist-modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 24px; }
@@ -92,11 +108,14 @@
 .pl-owner-avatar.smart { color: var(--accent); background: var(--accent-soft); }
 
 /* Detail rows separate playback from editing; all explicit actions have 44px targets. */
-.pl-back { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap); margin-bottom: 20px; padding: 8px 0; border: 0; background: transparent; color: var(--text-sub); font-size: 13px; }
-.pl-back:hover { color: var(--text); }
+.pl-back { margin-bottom: 20px; }
 /* Playlist page hero: the cover sits on top, then the name, a count pill and
-   the round actions, like a streaming playlist page. */
-.pl-hero { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 28px; }
+   the round actions, like a streaming playlist page. A blurred copy of the
+   cover lights the top of the page, like album and film pages. */
+.pl-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 28px; }
+.pl-hero-glow { position: absolute; z-index: -1; top: -56px; left: 50%; width: min(560px, 92vw); height: 360px; overflow: hidden; border-radius: 50%; opacity: .5; filter: blur(72px); pointer-events: none; transform: translateX(-50%); }
+.pl-hero-glow img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pl-hero-info { display: flex; flex-direction: column; align-items: center; width: 100%; min-width: 0; }
 .pl-hero .pl-cover { flex: 0 0 auto; width: min(248px, 60vw); margin-bottom: 22px; border-radius: var(--radius-md); box-shadow: 0 18px 48px rgba(0, 0, 0, .45); }
 body.light-theme .pl-hero .pl-cover { box-shadow: 0 18px 40px rgba(0, 0, 0, .18); }
 .pl-hero-cover { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--surface-2); }
@@ -131,8 +150,25 @@ body.light-theme .pl-actions .pl-action-round:hover { background: rgba(0, 0, 0, 
 .pl-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .pl-section-head h3 { color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
 .pl-section-head > span { color: var(--text-sub); font-size: 12px; }
+/* Ordered track rows on a clear grid: number, cover, title/artist, time,
+   reorder tools and remove. */
 .pl-track-list { display: flex; flex-direction: column; gap: 2px; }
-.pl-track { display: grid; grid-template-columns: 24px 48px minmax(0, 1fr) 132px 44px; align-items: center; gap: 12px; min-width: 0; min-height: 72px; padding: 8px; border-bottom: 1px solid var(--line); border-radius: var(--radius-xs); }
+.pl-track { display: grid; grid-template-columns: 26px 48px minmax(0, 1fr) 52px 132px 44px; align-items: center; gap: 10px; min-width: 0; min-height: 68px; padding: 6px 10px; border-bottom: 1px solid var(--line); border-radius: var(--radius-xs); }
+.pl-track-duration { color: var(--text-sub); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  .pl-track-order { opacity: .35; transition: opacity var(--dur-fast); }
+  .pl-track:hover .pl-track-order, .pl-track:focus-within .pl-track-order { opacity: 1; }
+}
+@media (min-width: 900px) {
+  /* Desktop hero: cover on the left, title, actions and description on the right. */
+  .pl-hero { flex-direction: row; align-items: flex-end; gap: 30px; padding: 8px 4px 26px; text-align: left; }
+  .pl-hero .pl-cover { flex: 0 0 auto; width: min(240px, 30vw); margin: 0; }
+  .pl-hero-info { align-items: flex-start; }
+  .pl-hero .pl-name { max-width: 34ch; margin-bottom: 10px; text-align: left; }
+  .pl-hero .pl-pill { margin-bottom: 16px; }
+  .pl-hero .pl-actions { justify-content: flex-start; }
+  .pl-hero-desc { margin: 14px 0 0; text-align: left; }
+}
 .pl-track:hover { background: var(--hover); }
 .pl-track.is-dragging { opacity: .5; background: var(--accent-soft); }
 .pl-track.is-missing { background: var(--surface-1); }
@@ -218,7 +254,7 @@ body.light-theme .pl-actions .pl-action-round:hover { background: rgba(0, 0, 0, 
   .pl-actions button { padding: 0 16px; }
   .pl-actions .pl-action-round { width: var(--tap); padding: 0; }
   .pl-track { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 4px 10px; padding: 8px 4px; }
-  .pl-track-number { display: none; }
+  .pl-track-number, .pl-track-duration { display: none; }
   .pl-track img, .pl-track-placeholder { width: 44px; height: 44px; }
   .pl-track-main { grid-column: 2 / 4; }
   .pl-track-order { grid-column: 2; justify-self: end; }

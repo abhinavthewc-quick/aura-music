@@ -21,6 +21,8 @@ import { state } from '../core/state';
     const ex = $('miniExpandBtn'); if(ex) ex.classList.toggle('open', isOn(overlay));
     const trackOpen = !!isOn(overlay);
     if (trackOpen && mq.matches && (!wasTrackOpen || !wasDesktop)) {
+      /* Warm lyrics on desktop too, so the Lyrics button reacts at once. */
+      try{ refreshPlayerLyrics(); }catch(e){}
       const selected = $('upNextSheet')?.dataset.tab;
       openPlayerSheet(selected === 'queue' || selected === 'related' ? selected : 'related');
     }

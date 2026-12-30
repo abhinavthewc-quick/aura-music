@@ -1,12 +1,12 @@
 /* One labeled phone dock and an ordinary, scrollable drawer. */
-.mobile-dock { position: fixed; z-index: 90; bottom: calc(10px + var(--safe-bottom)); left: 50%; display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); max-width: 520px; height: var(--mobile-dock-h); transform: translateX(-50%); }
-.nav-bar { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-1); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); }
-.nav-indicator { position: absolute; z-index: 0; top: 0; left: 0; width: 64px; height: 60px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--accent-soft); transform: translate3d(var(--nav-indicator-x, 0px), var(--nav-indicator-y, 0px), 0); transition: transform var(--dur) var(--ease-out); pointer-events: none; }
-.nav-bar .nav-btn { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: 6px; min-width: 0; height: 60px; padding: 0 2px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-sub); font-size: 18px; transition: width var(--dur) var(--ease-out), height var(--dur) var(--ease-out); }
+.mobile-dock { position: fixed; z-index: 90; bottom: calc(10px + var(--safe-bottom)); left: 50%; display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); max-width: 520px; height: var(--mobile-dock-h); transform: translateX(-50%); transition: gap var(--dur) var(--ease-out), padding var(--dur) var(--ease-out), width var(--dur) var(--ease-out), background-color var(--dur), border-color var(--dur); will-change: width; }
+.nav-bar { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; padding: 6px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-1); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); transition: flex-basis var(--dur) var(--ease-out), padding var(--dur) var(--ease-out), background-color var(--dur), border-color var(--dur); }
+.nav-indicator { position: absolute; z-index: 0; top: 0; left: 0; width: 64px; height: 60px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--accent-soft); transform: translate3d(var(--nav-indicator-x, 0px), var(--nav-indicator-y, 0px), 0); transition: transform var(--dur) var(--ease-out), opacity var(--dur-fast); pointer-events: none; }
+.nav-bar .nav-btn { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; gap: 6px; min-width: 0; height: 60px; padding: 0 2px; overflow: hidden; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-sub); font-size: 18px; transition: flex-basis var(--dur) var(--ease-out), width var(--dur) var(--ease-out), height var(--dur) var(--ease-out), padding var(--dur) var(--ease-out), opacity var(--dur-fast); }
 .nav-bar .nav-btn.active { color: var(--accent); }
 .nav-bar .nav-btn:active { transform: none; }
 .nav-label { font-size: 10px; font-weight: 500; line-height: 1.2; }
-.nav-fab { display: grid; place-items: center; flex: 0 0 60px; width: 60px; height: 60px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface-1); color: var(--text-sub); font-size: 21px; transition: width var(--dur) var(--ease-out), height var(--dur) var(--ease-out), flex-basis var(--dur) var(--ease-out); }
+.nav-fab { display: grid; place-items: center; flex: 0 0 60px; width: 60px; height: 60px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface-1); color: var(--text-sub); font-size: 21px; transition: width var(--dur) var(--ease-out), height var(--dur) var(--ease-out), flex-basis var(--dur) var(--ease-out), background-color var(--dur), border-color var(--dur); }
 .nav-fab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .side-menu { position: fixed; z-index: 1200; inset: 0; display: none; background: var(--overlay-scrim); }
 .side-menu-content { width: min(320px, 86vw); height: 100%; overflow-y: auto; padding: calc(28px + var(--safe-top)) 20px calc(28px + var(--safe-bottom)); border-right: 1px solid var(--line); background: var(--bg); color: var(--text); }
@@ -39,12 +39,13 @@
 @media (max-width: 899px) {
   /* The folded dock is one small pill: the whole row gets the card surface,
      so the track info no longer floats on the page. */
-  .mobile-dock.compact { width: fit-content; max-width: calc(100% - 24px); height: auto; gap: 4px; padding: 5px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-1); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); }
-  .mobile-dock.compact .nav-bar { flex: 0 0 auto; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; }
-  .mobile-dock.compact .nav-bar .nav-btn:not(.active) { display: none; }
-  .mobile-dock.compact .nav-bar .nav-btn { flex: 0 0 44px; width: 44px; height: 44px; font-size: 18px; }
+  .mobile-dock.compact { width: fit-content; max-width: calc(100% - 24px); height: auto; gap: 4px; padding: 5px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-1); box-shadow: 0 8px 28px rgba(0, 0, 0, .25); }
+  .mobile-dock.compact .nav-bar { flex: 0 0 auto; height: auto; padding: 0; overflow: visible; border: 0; background: transparent; box-shadow: none; }
+  /* Inactive tabs collapse to zero width so the pill shrinks smoothly. */
+  .mobile-dock.compact .nav-bar .nav-btn { flex: 0 0 0; width: 0; height: 44px; min-width: 0; padding: 0; opacity: 0; overflow: hidden; pointer-events: none; font-size: 18px; }
+  .mobile-dock.compact .nav-bar .nav-btn.active { flex: 0 0 44px; width: 44px; opacity: 1; pointer-events: auto; }
   .mobile-dock.compact .nav-label { display: none; }
-  .mobile-dock.compact .nav-indicator { display: none; }
+  .mobile-dock.compact .nav-indicator { display: none; opacity: 0; visibility: hidden; }
   .mobile-dock.compact .nav-fab { flex: 0 0 44px; width: 44px; height: 44px; border: 0; background: var(--surface-2); font-size: 18px; }
   .mobile-dock.compact.has-track .dock-now { display: flex; }
   .mobile-dock.compact .dock-now { padding: 0 0 0 2px; }

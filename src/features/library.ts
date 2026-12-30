@@ -1,4 +1,5 @@
-import { artistMergeKey, escapeHtml, stateHTML, toast } from '../core/dom';
+import { artistMergeKey, confirmDialog, escapeHtml, stateHTML, toast } from '../core/dom';
+import { knownArtistPhoto } from '../core/artist-photos';
 import { artistKey, preferredArtistName } from '../core/artist-names';
 import { DEFAULT_COVER, fetchHfCatalog, getArtistMeta, readArtistsCache } from '../core/catalog';
 import { refreshFavoriteChrome, renderArtistSpotlight, renderAuraPicks, renderQuickAccess, quickPicksIds } from './home';
@@ -275,7 +276,12 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
     export async function deleteTrack(e, id){
       e?.stopPropagation();
       const song = state.addedSongs.find((item) => String(item.id) === String(id));
-      if (!song || !confirm(`Remove “${song.title}” from your library?`)) return;
+      if (!song) return;
+      if (!await confirmDialog({
+        title: 'Remove track?',
+        message: `Remove “${song.title}” from your library? Your playlists keep their copy.`,
+        confirmLabel: 'Remove', cancelLabel: 'Cancel', danger: true,
+      })) return;
       if (!await preparePlaylistTrackEdit()) return;
       const next = state.addedSongs.filter((item) => String(item.id) !== String(id));
       const recent = state.recentlyPlayed.filter((item) => String(item.id) !== String(id));
@@ -489,9 +495,13 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
         g.name = preferredArtistName(g.names);
         g.key = artistKey(g.name);
         const custom = getArtistMeta(g.name, profiles) || [...g.names.keys()].map(name => getArtistMeta(name, profiles)).find(Boolean);
-        const sample = g.songs.find(song => song.img && !song.img.includes('default') && !song.img.includes('data:image')) || g.songs[0];
+        /* Prefer the newest song artwork when an artist has no saved photo. */
+        const sample = g.songs
+          .filter(song => song.img && !song.img.includes('default') && !song.img.includes('data:image'))
+          .sort((a, b) => (Number(b.year) || 0) - (Number(a.year) || 0))[0] || g.songs[0];
         if (custom?.name) g.name = preferredArtistName([[custom.name, 1], [g.name, 0]]);
-        g.cover = custom?.img || sample?.img || g.cover;
+        const shippedPhoto = knownArtistPhoto(g.name) || [...g.names.keys()].map((name) => knownArtistPhoto(name)).find(Boolean) || '';
+        g.cover = custom?.img || shippedPhoto || sample?.img || g.cover;
         g.bio = custom?.bio || '';
       });
       groups.sort((a, b) => b.songs.length - a.songs.length || a.name.localeCompare(b.name));
@@ -601,7 +611,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
           if(heading) heading.style.display = 'none';
           c.innerHTML = '<section class="artist-detail-page album-detail-page"></section>';
           renderAlbumPage(c.firstElementChild as HTMLElement, album, {
-            prefix: 'libraryAlbum', backLabel: 'Back to Albums',
+            prefix: 'libraryAlbum', backLabel: 'Back',
             onBack: () => { setLibView('albums'); document.querySelector<HTMLElement>('#libViewSeg [data-view="albums"]')?.focus({ preventScroll: true }); },
           });
           return;
@@ -661,6 +671,35 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
       return sortAlbumEntries([...map.values()]);
     }
 
+    /* Search asks for albums and films too, using the same scoring as
+       playlists: words like "movie" or "soundtrack" are ignored. */
+    const COLLECTION_QUERY_STOP_WORDS = new Set(['album', 'albums', 'film', 'films', 'movie', 'movies', 'song', 'songs', 'soundtrack', 'music', 'the', 'and', 'for']);
+    export interface CollectionSearchHit { name: string; subtitle: string; cover: string; }
+    function searchCollections(groups: AlbumEntry[], kind: string, query: string, limit: number): CollectionSearchHit[] {
+      const words = String(query || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+        .filter((word) => word.length > 1 && !COLLECTION_QUERY_STOP_WORDS.has(word));
+      if (!words.length) return [];
+      const hits: Array<CollectionSearchHit & { score: number }> = [];
+      for (const group of groups) {
+        const title = group.name.toLowerCase();
+        const fullText = `${title} ${String(group.artist || '').toLowerCase()}`;
+        const score = words.reduce((sum, word) => sum + (title.includes(word) ? 2 : fullText.includes(word) ? 1 : 0), 0);
+        if (score > 0) hits.push({
+          name: group.name,
+          subtitle: `${kind} · ${group.artist || 'Various artists'} · ${group.songs.length} song${group.songs.length === 1 ? '' : 's'}`,
+          cover: group.cover || '', score,
+        });
+      }
+      return hits.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, limit)
+        .map((hit) => ({ name: hit.name, subtitle: hit.subtitle, cover: hit.cover }));
+    }
+    export function searchAlbums(query: string, limit = 4): CollectionSearchHit[] {
+      return searchCollections(getAlbumGroups(), 'Album', query, limit);
+    }
+    export function searchFilms(query: string, limit = 4): CollectionSearchHit[] {
+      return searchCollections(getFilmGroups(), 'Film', query, limit);
+    }
+
     function renderLibraryFilms(){
       const c = $('librarySongList');
       const heading = $('allTracksSection');
@@ -678,7 +717,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
           if(heading) heading.style.display = 'none';
           c.innerHTML = '<section class="artist-detail-page album-detail-page"></section>';
           renderAlbumPage(c.firstElementChild as HTMLElement, film, {
-            prefix: 'libraryFilm', backLabel: 'Back to Films',
+            prefix: 'libraryFilm', backLabel: 'Back',
             onBack: () => { setLibView('films'); document.querySelector<HTMLElement>('#libViewSeg [data-view="films"]')?.focus({ preventScroll: true }); },
           });
           return;

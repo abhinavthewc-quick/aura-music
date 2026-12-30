@@ -63,6 +63,50 @@ export { artistKey, artistMergeKey } from './artist-names';
     }
 
 /* ===== 3038-3056 ===== */
+    /* Aura's own confirmation card. Native dialogs show the website name and
+       browser Cancel/OK labels, which break the app's look. */
+    export function confirmDialog(options: { title: string; message?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean> {
+      return new Promise((resolve) => {
+        document.getElementById('auraConfirm')?.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'auraConfirm';
+        overlay.className = 'aura-confirm';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-labelledby', 'auraConfirmTitle');
+        overlay.setAttribute('aria-hidden', 'false');
+        overlay.innerHTML = `<div class="aura-confirm-card">
+          <div class="aura-confirm-icon${options.danger ? ' is-danger' : ''}" aria-hidden="true"><i class="fa-solid ${options.danger ? 'fa-triangle-exclamation' : 'fa-circle-question'}"></i></div>
+          <h3 class="aura-confirm-title" id="auraConfirmTitle">${escapeHtml(options.title)}</h3>
+          ${options.message ? `<p class="aura-confirm-message">${escapeHtml(options.message)}</p>` : ''}
+          <div class="aura-confirm-actions">
+            <button type="button" class="aura-confirm-btn cancel" data-confirm-cancel>${escapeHtml(options.cancelLabel || 'Cancel')}</button>
+            <button type="button" class="aura-confirm-btn ok${options.danger ? ' danger' : ''}" data-confirm-ok>${escapeHtml(options.confirmLabel || 'OK')}</button>
+          </div>
+        </div>`;
+        document.body.appendChild(overlay);
+        const okBtn = overlay.querySelector<HTMLButtonElement>('[data-confirm-ok]')!;
+        const cancelBtn = overlay.querySelector<HTMLButtonElement>('[data-confirm-cancel]')!;
+        let done = false;
+        const onKey = (event: KeyboardEvent) => {
+          if (event.key === 'Escape') { event.preventDefault(); finish(false); }
+          else if (event.key === 'Enter') { event.preventDefault(); finish(true); }
+        };
+        const finish = (value: boolean) => {
+          if (done) return;
+          done = true;
+          document.removeEventListener('keydown', onKey, true);
+          overlay.remove();
+          resolve(value);
+        };
+        okBtn.addEventListener('click', () => finish(true));
+        cancelBtn.addEventListener('click', () => finish(false));
+        overlay.addEventListener('click', (event) => { if (event.target === overlay) finish(false); });
+        document.addEventListener('keydown', onKey, true);
+        requestAnimationFrame(() => { overlay.classList.add('active'); okBtn.focus({ preventScroll: true }); });
+      });
+    }
+
     /* Time-of-day greeting */
 
     /* ===== Shared helpers (consolidated) ===== */

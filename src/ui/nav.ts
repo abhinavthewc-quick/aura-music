@@ -49,6 +49,9 @@ import { $ } from '../core/state';
     export function moveNavIndicator(el, instant=false){
       const bar=$('mainNavBar'), indicator=$('navIndicator');
       if(!bar || !indicator || !el) return;
+      /* The folded dock hides the indicator; measuring now would queue a wrong
+         position for the next unfolding animation. */
+      if(bar.closest('.mobile-dock')?.classList.contains('compact')) return;
 
       // Position the indicator relative to the actual tab button.
       // The indicator is anchored at top:0, so the measured button offset
@@ -166,24 +169,38 @@ import { $ } from '../core/state';
       const liveLabel = document.getElementById('playPauseBtn')?.getAttribute('aria-label');
       if(label && liveLabel) label.setAttribute('aria-label', liveLabel);
     }
+    let dockCompact = false;
     function setDockCompact(compact: boolean){
       const dock = dockRoot();
       if(!dock) return;
-      if(dock.classList.contains('compact') === compact){ if(compact) syncDockNow(); return; }
+      if(dockCompact === compact && dock.classList.contains('compact') === compact){ if(compact) syncDockNow(); return; }
+      dockCompact = compact;
       dock.classList.toggle('compact', compact);
       document.body.classList.toggle('dock-compact', compact);
       syncDockNow();
+      if(!compact){
+        /* Realign the pill with the active tab once the dock has unfolded. */
+        const active = document.querySelector('.nav-bar .nav-btn.active');
+        if(active) requestAnimationFrame(() => moveNavIndicator(active, true));
+      }
     }
+    /* Hysteresis keeps the fold stable: a small scroll down folds the dock,
+       a larger scroll up opens it, and the top of the page always opens it.
+       The handler only reads scrollY; DOM writes happen when the state flips. */
     window.addEventListener('scroll', () => {
       if(dockTicking) return;
       dockTicking = true;
       requestAnimationFrame(() => {
         dockTicking = false;
         if(window.matchMedia('(min-width: 900px)').matches){ setDockCompact(false); return; }
-        const y = window.scrollY;
-        if(y < 40) setDockCompact(false);
-        else if(y - dockLastY > 4) setDockCompact(true);
-        else if(dockLastY - y > 4) setDockCompact(false);
+        const y = Math.max(0, window.scrollY);
+        if(y < 24){
+          if(dockCompact) setDockCompact(false);
+        } else if(dockCompact){
+          if(dockLastY - y > 8) setDockCompact(false);
+        } else if(y - dockLastY > 12){
+          setDockCompact(true);
+        }
         dockLastY = y;
       });
     }, { passive: true });

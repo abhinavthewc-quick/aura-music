@@ -1,5 +1,5 @@
 import { state, $, rebuildSongs } from '../core/state';
-import { toast, getSavedUserName } from '../core/dom';
+import { confirmDialog, fmt, toast, getSavedUserName } from '../core/dom';
 import { goTab, showPlaylistTab } from '../ui/nav';
 import { goToSearchCategory, searchYouTube } from './search';
 import { findSongById, playTrackSequence, renderUpNext } from './queue';
@@ -27,6 +27,9 @@ let pendingTrackRef: PlaylistTrackRef | null = null;
 let suggestionOffset = 0;
 let suggestionQuery = '';
 let pendingRelink: { playlistId: string; ref: string } | null = null;
+let pendingCover: string | null = null;
+let coverTouched = false;
+let coverUiBound = false;
 let playlistChannel: BroadcastChannel | null = null;
 
 function esc(value: unknown): string {
@@ -175,8 +178,11 @@ function playlistSummary(playlist: Playlist): string {
   return `${playlist.tracks.length} track${playlist.tracks.length === 1 ? '' : 's'} on this device${unavailable ? `. ${unavailable} unavailable` : ''}`;
 }
 /* One full cover photo per playlist, not a collage of four sleeves. */
+function playlistCover(playlist: Playlist): string {
+  return playlist.cover || playlistEntries(playlist).map(({song,ref}) => song?.img || ref.img || '').find(Boolean) || '';
+}
 function coversMarkup(playlist: Playlist, className: string): string {
-  const cover = playlistEntries(playlist).map(({song,ref}) => song?.img || ref.img || '').find(Boolean) || '';
+  const cover = playlistCover(playlist);
   const title = className === 'playlist-picker-cover' ? '' : `<span class="playlist-cover-title">${esc(playlist.title)}</span>`;
   return `<div class="${className} playlist-cover-single" aria-hidden="true">${cover
     ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async">`
@@ -219,18 +225,22 @@ export function smartPlaylistMeta(smart: SmartPlaylist): string {
 }
 function renderSmartPlaylistPage(host: HTMLElement, smart: SmartPlaylist): void {
   const songs = smart.songs;
-  host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
+  const cover = smart.cover || smart.covers[0] || '';
+  host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="app-back-btn pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
     <div class="pl-hero">
+      ${cover ? `<div class="pl-hero-glow" aria-hidden="true"><img src="${esc(cover)}" alt="" loading="lazy" decoding="async"></div>` : ''}
       ${smartCoverMarkup(smart,'pl-cover pl-hero-cover')}
-      <h2 class="pl-name">${esc(smart.title)}</h2>
-      <p class="pl-pill">${esc(smartPlaylistMeta(smart))}</p>
-      <div class="pl-actions">
-        <button type="button" class="pl-action-save" data-save-smart aria-label="Save ${esc(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span></button>
-        <button type="button" class="pl-action-play" data-play-smart aria-label="Play ${esc(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
-        <button type="button" class="pl-action-round" data-shuffle-smart aria-label="Shuffle ${esc(smart.title)}" title="Shuffle" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
-        <button type="button" class="pl-action-round" data-share-smart aria-label="Share ${esc(smart.title)}" title="Share" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
+      <div class="pl-hero-info">
+        <h2 class="pl-name">${esc(smart.title)}</h2>
+        <p class="pl-pill">${esc(smartPlaylistMeta(smart))}</p>
+        <div class="pl-actions">
+          <button type="button" class="pl-action-save" data-save-smart aria-label="Save ${esc(smart.title)} to your playlists" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Save</span></button>
+          <button type="button" class="pl-action-play" data-play-smart aria-label="Play ${esc(smart.title)}" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
+          <button type="button" class="pl-action-round" data-shuffle-smart aria-label="Shuffle ${esc(smart.title)}" title="Shuffle" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+          <button type="button" class="pl-action-round" data-share-smart aria-label="Share ${esc(smart.title)}" title="Share" ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
+        </div>
+        <p class="pl-hero-desc">${esc(smart.description)}</p>
       </div>
-      <p class="pl-hero-desc">${esc(smart.description)}</p>
     </div>
     <section class="pl-content-section"><div class="pl-section-head"><h3>Songs</h3><span>${songs.length}</span></div><div class="song-list">
       ${songs.map((song) => songItemHTML(song)).join('')}
@@ -250,7 +260,8 @@ export async function saveSmartPlaylist(id: string): Promise<void> {
     const exists = playlists.some((item) => item.title === smart.title && item.tracks.length === refs.length && item.tracks.every((track, index) => track.ref === refs[index].ref));
     if (exists) throw new PlaylistDataError('This playlist is already in your playlists.');
     const now = Date.now();
-    const created: Playlist = {schemaVersion:2,id:playlistId(),title:smart.title,description:smart.description,createdAt:now,updatedAt:now,tracks:refs};
+    const smartCover = smart.cover || smart.covers[0] || '';
+    const created: Playlist = {schemaVersion:2,id:playlistId(),title:smart.title,description:smart.description,...(smartCover ? {cover: smartCover} : {}),createdAt:now,updatedAt:now,tracks:refs};
     playlists.unshift(created); return created;
   });
   if (result.ok) toast(`Saved “${smart.title}” to your playlists.`, 'circle-check');
@@ -409,6 +420,10 @@ export function openPlaylistModal(id?: string): void {
   if (id && !playlist) { toast('That playlist was deleted in another tab.', 'circle-info'); return; }
   editingPlaylistId = id || null;
   editingBaseline = playlist ? {title:playlist.title,description:playlist.description} : null;
+  pendingCover = playlist?.cover || '';
+  coverTouched = false;
+  bindPlaylistCoverUi();
+  refreshPlaylistCoverUI(editingPlaylistId);
   const title = $('playlistTitleInput') as HTMLInputElement, description = $('playlistDescInput') as HTMLInputElement;
   const submit = $('playlistSubmitBtn') as HTMLButtonElement, modal = $('playlistModal');
   if (!modal || !title || !description || !submit) return;
@@ -423,7 +438,61 @@ export function closePlaylistModal(): void {
   $('playlistModal')?.classList.remove('active');
   $('playlistModal')?.setAttribute('aria-hidden','true');
   document.body.classList.remove('modal-open');
-  editingPlaylistId = null; editingBaseline = null; pendingTrackRef = null;
+  editingPlaylistId = null; editingBaseline = null; pendingTrackRef = null; pendingCover = null; coverTouched = false;
+}
+
+/* ---- Cover editing: gallery upload or a song cover ---- */
+function refreshPlaylistCoverUI(playlistId?: string | null): void {
+  const preview = $('playlistCoverPreview');
+  if (preview) preview.innerHTML = pendingCover ? `<img src="${esc(pendingCover)}" alt="">` : '<i class="fa-solid fa-image" aria-hidden="true"></i>';
+  const strip = $('playlistCoverSongs');
+  if (!strip) return;
+  const covers: string[] = [];
+  const add = (value: unknown) => {
+    const url = String(value || '');
+    if (/^(https?:\/\/|\/|data:image\/(?:png|jpe?g|webp|gif);base64,)/i.test(url) && !covers.includes(url)) covers.push(url);
+  };
+  const playlist = playlistId ? loadPlaylists().find((item) => item.id === playlistId) : null;
+  if (playlist) for (const entry of playlistEntries(playlist)) add(entry.song?.img || entry.ref.img);
+  for (const song of state.songs) { if (covers.length >= 18) break; add(song.img); }
+  strip.innerHTML = covers.map((url) => `<button type="button" class="playlist-cover-song${pendingCover === url ? ' active' : ''}" data-cover-url="${esc(url)}" role="option" aria-selected="${pendingCover === url}" aria-label="Use this song cover"><img src="${esc(url)}" alt="" loading="lazy" decoding="async"></button>`).join('');
+  strip.hidden = !covers.length;
+}
+function bindPlaylistCoverUi(): void {
+  if (coverUiBound) return;
+  coverUiBound = true;
+  $('playlistCoverUploadBtn')?.addEventListener('click', () => ($('playlistCoverFileInput') as HTMLInputElement | null)?.click());
+  $('playlistCoverClearBtn')?.addEventListener('click', () => { pendingCover = null; coverTouched = true; refreshPlaylistCoverUI(editingPlaylistId); });
+  ($('playlistCoverFileInput') as HTMLInputElement | null)?.addEventListener('change', async (event) => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast('Choose an image file.', 'triangle-exclamation'); input.value = ''; return; }
+    try { pendingCover = await resizeCoverImage(file); coverTouched = true; refreshPlaylistCoverUI(editingPlaylistId); }
+    catch { toast('This image could not be read.', 'triangle-exclamation'); }
+    input.value = '';
+  });
+  $('playlistCoverSongs')?.addEventListener('click', (event) => {
+    const button = (event.target as Element | null)?.closest<HTMLElement>('[data-cover-url]');
+    if (!button) return;
+    pendingCover = button.dataset.coverUrl || null; coverTouched = true; refreshPlaylistCoverUI(editingPlaylistId);
+  });
+}
+async function resizeCoverImage(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('bad image')); image.src = url; });
+    const size = 480;
+    const ratio = Math.min(1, size / Math.max(image.naturalWidth || size, image.naturalHeight || size));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || size) * ratio));
+    canvas.height = Math.max(1, Math.round((image.naturalHeight || size) * ratio));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas is unavailable');
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
 }
 export function updatePlaylistCta(): void {
   const title = ($('playlistTitleInput') as HTMLInputElement | null)?.value.trim();
@@ -443,12 +512,14 @@ export async function submitPlaylistModal(): Promise<void> {
       const existing = playlists.find((item) => item.id === editingId);
       if (!existing) throw new PlaylistDataError('That playlist was deleted in another tab.');
       if (baseline && (existing.title !== baseline.title || existing.description !== baseline.description)) throw new PlaylistDataError('This playlist was edited in another tab. Reopen Edit to use the latest details.');
-      existing.title = title; existing.description = description; existing.updatedAt = Math.max(Date.now(),existing.updatedAt + 1);
+      existing.title = title; existing.description = description;
+      if (coverTouched) { if (pendingCover) existing.cover = pendingCover; else delete existing.cover; }
+      existing.updatedAt = Math.max(Date.now(),existing.updatedAt + 1);
       return existing;
     }
     if (playlists.length >= MAX_PLAYLISTS) throw new PlaylistDataError(`You can keep at most ${MAX_PLAYLISTS} playlists. Export or delete one before creating another.`);
     const now = Date.now();
-    const created: Playlist = {schemaVersion:2,id:playlistId(),title,description,createdAt:now,updatedAt:now,tracks:ref ? [ref] : []};
+    const created: Playlist = {schemaVersion:2,id:playlistId(),title,description,...(pendingCover ? {cover: pendingCover} : {}),createdAt:now,updatedAt:now,tracks:ref ? [ref] : []};
     playlists.unshift(created); return created;
   });
   submitting = false; updatePlaylistCta();
@@ -476,7 +547,7 @@ export function searchPlaylists(query: string, limit = 4): PlaylistSearchHit[] {
   };
   for (const playlist of loadPlaylists()) {
     const entries = playlistEntries(playlist);
-    const cover = entries.map((entry) => entry.song?.img || entry.ref.img || '').find(Boolean) || '';
+    const cover = playlistCover(playlist);
     const total = entries.reduce((sum, entry) => sum + secondsOf(entry.song), 0);
     consider(playlist.id, playlist.title, `${entries.length} song${entries.length === 1 ? '' : 's'} · ${durationLabel(total)}`, cover, playlist.description || '');
   }
@@ -505,19 +576,23 @@ function renderPlaylistPage(): void {
   if (!playlist) { currentPlaylistId = null; goTab('tabPlaylists'); return; }
   const entries = playlistEntries(playlist), available = entries.filter((entry) => entry.song);
   const missing = entries.length - available.length;
-  host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left"></i><span>Back to playlists</span></button>
+  const cover = playlistCover(playlist);
+  host.innerHTML = `<div class="home-ambient" aria-hidden="true"></div><button class="app-back-btn pl-back" type="button" data-playlist-back><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
     <div class="pl-hero">
+      ${cover ? `<div class="pl-hero-glow" aria-hidden="true"><img src="${esc(cover)}" alt="" loading="lazy" decoding="async"></div>` : ''}
       ${coversMarkup(playlist,'pl-cover pl-hero-cover')}
-      <h2 class="pl-name">${esc(playlist.title)}</h2>
-      <p class="pl-pill">${entries.length} track${entries.length === 1 ? '' : 's'} · ${durationLabel(available.reduce((sum,entry) => sum + secondsOf(entry.song),0))}${missing ? ` · ${missing} unavailable` : ''}</p>
-      <div class="pl-actions">
-        <button type="button" class="pl-action-play" data-play-playlist aria-label="Play ${esc(playlist.title)}" ${available.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
-        <button type="button" class="pl-action-round" data-edit-current aria-label="Edit ${esc(playlist.title)}" title="Edit"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-        <button type="button" class="pl-action-round" data-export-current aria-label="Export ${esc(playlist.title)}" title="Export"><i class="fa-solid fa-file-export" aria-hidden="true"></i></button>
-        <button type="button" class="pl-action-round" data-share-current aria-label="Share ${esc(playlist.title)} as a file" title="Share"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
-        <button type="button" class="pl-action-round danger" data-delete-current aria-label="Delete ${esc(playlist.title)}" title="Delete"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+      <div class="pl-hero-info">
+        <h2 class="pl-name">${esc(playlist.title)}</h2>
+        <p class="pl-pill">${entries.length} track${entries.length === 1 ? '' : 's'} · ${durationLabel(available.reduce((sum,entry) => sum + secondsOf(entry.song),0))}${missing ? ` · ${missing} unavailable` : ''}</p>
+        <div class="pl-actions">
+          <button type="button" class="pl-action-play" data-play-playlist aria-label="Play ${esc(playlist.title)}" ${available.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i><span>Play</span></button>
+          <button type="button" class="pl-action-round" data-edit-current aria-label="Edit ${esc(playlist.title)}" title="Edit"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+          <button type="button" class="pl-action-round" data-export-current aria-label="Export ${esc(playlist.title)}" title="Export"><i class="fa-solid fa-file-export" aria-hidden="true"></i></button>
+          <button type="button" class="pl-action-round" data-share-current aria-label="Share ${esc(playlist.title)} as a file" title="Share"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i></button>
+          <button type="button" class="pl-action-round danger" data-delete-current aria-label="Delete ${esc(playlist.title)}" title="Delete"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+        </div>
+        ${playlist.description ? `<p class="pl-hero-desc">${esc(playlist.description)}</p>` : ''}
       </div>
-      ${playlist.description ? `<p class="pl-hero-desc">${esc(playlist.description)}</p>` : ''}
     </div>
     <section class="pl-content-section"><div class="pl-section-head"><h3>Tracks</h3><span>${entries.length}</span></div><div class="pl-track-list">
       ${entries.length ? entries.map((entry) => renderTrackRow(playlist,entry,entries.length)).join('') : '<div class="pl-empty"><h3>This playlist is empty</h3><p>Add a track from your library below or from any track menu.</p></div>'}
@@ -542,11 +617,13 @@ function renderPlaylistPage(): void {
 function renderTrackRow(playlist: Playlist,entry: PlaylistEntry,length: number): string {
   const title = entry.song?.title || entry.ref.title, artist = entry.song?.artist || entry.ref.artist;
   const key = esc(entry.ref.ref), image = entry.song?.img || entry.ref.img;
+  const duration = entry.song ? fmt(secondsOf(entry.song)) : '';
   return `<div class="pl-track${entry.song ? '' : ' is-missing'}" draggable="true" data-track-ref="${key}">
     <span class="pl-track-number" aria-hidden="true">${entry.position + 1}</span>
     ${image ? `<img src="${esc(image)}" alt="" loading="lazy" decoding="async">` : '<span class="pl-track-placeholder" aria-hidden="true"><i class="fa-solid fa-music"></i></span>'}
     ${entry.song ? `<button class="pl-track-main" type="button" data-play-ref="${key}" aria-label="Play ${esc(title)} by ${esc(artist)}"><span class="pl-track-meta"><b>${esc(title)}</b><span>${esc(artist)}</span></span></button>`
       : `<div class="pl-track-main"><span class="pl-track-meta"><b>${esc(title)}</b><span>${esc(artist)} — unavailable</span></span>${entry.ref.source === 'local' ? `<button class="pl-relink-btn" type="button" data-restore-ref="${key}" aria-label="Restore the file for ${esc(title)}">Restore file</button>` : ''}<button class="pl-relink-btn" type="button" data-relink-ref="${key}" aria-label="Relink ${esc(title)}">Relink</button></div>`}
+    <span class="pl-track-duration" aria-hidden="true">${duration}</span>
     <div class="pl-track-order">
       <button type="button" data-move-ref="${key}" data-move-delta="-1" aria-label="Move ${esc(title)} up" aria-disabled="${entry.position === 0}"><i class="fa-solid fa-chevron-up"></i></button>
       <button type="button" data-move-ref="${key}" data-move-delta="1" aria-label="Move ${esc(title)} down" aria-disabled="${entry.position === length - 1}"><i class="fa-solid fa-chevron-down"></i></button>
@@ -673,7 +750,9 @@ async function movePlaylistTrack(id: string,key: string,delta: number): Promise<
 }
 export async function deletePlaylist(id: string): Promise<void> {
   const playlist = loadPlaylists().find((item) => item.id === id);
-  if (!playlist || !window.confirm(`Delete “${playlist.title}”? Your music will remain in Aura.`)) return;
+  if (!playlist) return;
+  const confirmed = await confirmDialog({ title: 'Delete playlist?', message: `Delete “${playlist.title}”? Your music will remain in Aura.`, confirmLabel: 'Delete', danger: true });
+  if (!confirmed) return;
   const result = await mutatePlaylists((playlists) => { const index = playlists.findIndex((item) => item.id === id); if (index >= 0) playlists.splice(index,1); });
   if (!result.ok) return;
   currentPlaylistId = null; goTab('tabPlaylists'); toast('Playlist deleted.', 'circle-check');
@@ -791,16 +870,50 @@ export function importPlaylistFile(): void {
       setImportProgress('Reading playlist file…');
       await nextFrame();
       const imported = decodePlaylistFile(content,state.songs);
-      const available = playlistEntries(imported).filter((entry) => entry.song).length;
-      const missing = imported.tracks.length - available;
-      if (!window.confirm(`Import “${imported.title}”?\n\n${imported.tracks.length} tracks; ${available} available${missing ? `; ${missing} will stay as unavailable until you restore or relink them` : ''}.\nAudio files are not included.`)) return;
+      let available = playlistEntries(imported).filter((entry) => entry.song).length;
+      let missing = imported.tracks.length - available;
+      /* Tracks that are not on this device are looked up on YouTube, so the
+         imported playlist plays here too and the found songs join the library. */
+      if (missing) {
+        const lookups = imported.tracks.filter((ref) => !resolveTrackSnapshot(ref, state.songs)).slice(0, MAX_YOUTUBE_LOOKUPS);
+        setImportProgress(`Searching YouTube for ${lookups.length} song${lookups.length === 1 ? '' : 's'}…`, available, imported.tracks.length);
+        await nextFrame();
+        const replacements = new Map<string, any>();
+        const added: any[] = [];
+        for (let index = 0; index < lookups.length; index += YOUTUBE_LOOKUP_BATCH) {
+          const batch = lookups.slice(index, index + YOUTUBE_LOOKUP_BATCH);
+          const found = await Promise.all(batch.map((ref) => findYouTubeSong(ref.title, ref.artist)));
+          found.forEach((song, at) => {
+            if (!song) return;
+            replacements.set(batch[at].ref, song);
+            if (!state.songs.includes(song) && !added.some((item) => item.id === song.id)) added.push(song);
+          });
+          setImportProgress('Searching YouTube…', Math.min(index + YOUTUBE_LOOKUP_BATCH, lookups.length) + available, imported.tracks.length);
+        }
+        if (replacements.size) {
+          imported.tracks = imported.tracks.map((ref) => {
+            const song = replacements.get(ref.ref);
+            return song ? snapshotTrack(song, ref.legacyKey) : ref;
+          });
+        }
+        if (added.length) {
+          state.addedSongs = [...state.addedSongs, ...added];
+          persistAddedSongs();
+          rebuildSongs();
+        }
+        available = playlistEntries(imported).filter((entry) => entry.song).length;
+        missing = imported.tracks.length - available;
+      }
+      hideImportProgress();
+      const jsonMessage = `${imported.tracks.length} tracks; ${available} available${missing ? `; ${missing} will stay as unavailable until you restore or relink them` : ''}. Audio files are not included.`;
+      if (!await confirmDialog({ title: `Import “${imported.title}”?`, message: jsonMessage, confirmLabel: 'Import' })) return;
       imported.id = playlistId(); imported.createdAt = imported.updatedAt = Date.now();
       const result = await mutatePlaylists((playlists) => {
         if (playlists.length >= MAX_PLAYLISTS) throw new PlaylistDataError('Export or delete a playlist before importing another.');
         playlists.unshift(imported); return imported.id;
       });
       if (result.ok) { toast(`Imported “${imported.title}”`, 'circle-check'); openPlaylistPage(result.value); }
-    } catch (error) { toast(error instanceof PlaylistDataError ? error.message : 'This is not a valid Aura playlist file.', 'triangle-exclamation'); }
+    } catch (error) { hideImportProgress(); toast(error instanceof PlaylistDataError ? error.message : 'This is not a valid Aura playlist file.', 'triangle-exclamation'); }
   };
   input.click();
 }
@@ -975,7 +1088,7 @@ async function runTextImport(parsed: ImportedPlaylist): Promise<void> {
     rebuildSongs();
   }
   const summary = [`${refs.length} song${refs.length === 1 ? '' : 's'} ready`,youTubeCount ? `${youTubeCount} from YouTube` : '',missing ? `${missing} not found` : ''].filter(Boolean).join('; ');
-  if (!window.confirm(`Import “${parsed.title}”?\n\n${summary}.`)) return;
+  if (!await confirmDialog({ title: `Import “${parsed.title}”?`, message: `${summary}.`, confirmLabel: 'Import' })) return;
   const now = Date.now();
   const created: Playlist = {schemaVersion:2,id:playlistId(),title:parsed.title,description:'Imported from file',createdAt:now,updatedAt:now,tracks:refs};
   const result = await mutatePlaylists((playlists) => {

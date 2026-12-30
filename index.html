@@ -177,6 +177,21 @@ try {
       <label class="playlist-field"><span>Description <small>(optional)</small></span>
         <input id="playlistDescInput" type="text" placeholder="Describe your playlist…" maxlength="140">
       </label>
+      <div class="playlist-cover-field">
+        <span class="playlist-cover-label">Cover</span>
+        <div class="playlist-cover-picker">
+          <div class="playlist-cover-preview" id="playlistCoverPreview" aria-hidden="true"><i class="fa-solid fa-image"></i></div>
+          <div class="playlist-cover-controls">
+            <div class="playlist-cover-buttons">
+              <button type="button" class="playlist-secondary-btn" id="playlistCoverUploadBtn"><i class="fa-solid fa-upload" aria-hidden="true"></i><span>From gallery</span></button>
+              <button type="button" class="playlist-secondary-btn" id="playlistCoverClearBtn"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i><span>Clear</span></button>
+            </div>
+            <input type="file" id="playlistCoverFileInput" accept="image/*" aria-label="Choose playlist cover image" hidden>
+            <p class="playlist-cover-hint">Or pick a song cover below</p>
+          </div>
+        </div>
+        <div class="playlist-cover-songs" id="playlistCoverSongs" role="listbox" aria-label="Song covers"></div>
+      </div>
       <p class="playlist-error" id="playlistCreateError" hidden>A title is required.</p>
       <div class="playlist-modal-actions">
         <button class="playlist-btn ghost" id="playlistCancelBtn" type="button" onclick="closePlaylistModal()">Cancel</button>
@@ -464,6 +479,8 @@ try {
             <button type="button" class="browse-tile cat-local" data-filter="local"><i class="fa-solid fa-file-audio"></i>Local files</button>
           </div>
           <div class="search-artists" id="searchArtistsList" hidden></div>
+          <div class="search-playlists" id="searchAlbumsList" hidden></div>
+          <div class="search-playlists" id="searchFilmsList" hidden></div>
           <div class="search-playlists" id="searchPlaylistsList" hidden></div>
           <div class="search-results-head"><p class="srch-section" id="searchResultsLabel">All tracks</p><button id="importLocalAudioBtn" class="playlist-secondary-btn" type="button" onclick="importLocalAudio()" hidden>Add local audio</button></div>
           <div class="song-list" id="searchResultsList"></div>
@@ -477,7 +494,7 @@ try {
 
       <nav class="ytm-chips-bar home-topnav" id="ytmMoodChips" aria-label="Home sections">
         <div class="home-chip-pill" id="homeChipPill" aria-hidden="true"></div>
-        <button type="button" class="home-topnav-add" onclick="openPlaylistModal()" title="New playlist" aria-label="New playlist"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
+        <button type="button" class="home-topnav-add" id="homePlusBtn" aria-haspopup="menu" aria-expanded="false" title="More" aria-label="More options"><i class="fa-solid fa-plus" aria-hidden="true"></i></button>
         <button type="button" class="ytm-chip active" data-mood="all" id="homeAllChip">All</button>
         <button type="button" class="ytm-chip" data-destination="albums" id="homeAlbumsChip">Albums</button>
         <button type="button" class="ytm-chip" data-mood="artists" id="homeArtistsChip">Artists</button>
@@ -702,6 +719,58 @@ try {
           </div>
         </div>
         <div class="ytm-albums-rail" id="homeFilmsRail">
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+        </div>
+
+        <div class="ytm-section-head" id="homeNewReleasesHead" style="margin-top:20px">
+          <div>
+            <h2 class="ytm-section-title">New in 2026</h2>
+          </div>
+          <div class="ytm-head-actions">
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="homeNewReleasesRail" title="Previous new releases" aria-label="Previous new releases"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="homeNewReleasesRail" title="Next new releases" aria-label="Next new releases"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="ytm-albums-rail" id="homeNewReleasesRail">
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+        </div>
+
+        <div class="ytm-section-head" id="homeLanguagesHead" style="margin-top:20px">
+          <div>
+            <h2 class="ytm-section-title">Languages</h2>
+          </div>
+          <div class="ytm-head-actions">
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="homeLanguagesRail" title="Previous languages" aria-label="Previous languages"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="homeLanguagesRail" title="Next languages" aria-label="Next languages"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="ytm-albums-rail" id="homeLanguagesRail">
+          <div class="album-card" aria-hidden="true">
+            <div class="album-card-art skeleton-block"></div>
+            <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
+            <div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div>
+          </div>
+        </div>
+
+        <div class="ytm-section-head" id="homeVideosHead" style="margin-top:20px">
+          <div>
+            <h2 class="ytm-section-title">Music videos for you</h2>
+          </div>
+          <div class="ytm-head-actions">
+            <button type="button" class="ytm-play-all-btn" id="homeVideosPlayAllBtn" data-videos-play-all><i class="fa-solid fa-play" aria-hidden="true"></i>Play all</button>
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="homeVideosRail" title="Previous videos" aria-label="Previous videos"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+            <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="homeVideosRail" title="Next videos" aria-label="Next videos"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div class="ytm-albums-rail video-rail" id="homeVideosRail">
           <div class="album-card" aria-hidden="true">
             <div class="album-card-art skeleton-block"></div>
             <div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div>
@@ -960,6 +1029,7 @@ try {
         <div class="inline-lyrics-viewport" id="inlineLyricsViewport">
           <div class="inline-lyrics-track" id="inlineLyricsTrack"></div>
         </div>
+        <button type="button" class="inline-lyrics-sync" id="inlineLyricsSyncBtn" hidden><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Sync lyrics</span></button>
       </div>
     </div>
     <div class="full-player-body">
