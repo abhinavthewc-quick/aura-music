@@ -512,7 +512,7 @@ import { getAlbumGroups, renderAlbumPage, sortAlbumEntries, type AlbumEntry } fr
     function artistInitial(name){ return String(name || '').trim().charAt(0) || '#'; }
     function artistFallbackColor(_name){ return 'var(--surface-2)'; }
     function artistAvatarHTML(g, cls){
-      if(g.cover) return `<img class="artist-avatar ${cls || ''}" src="${escapeHtml(g.cover)}" alt="">`;
+      if(g.cover) return `<img class="artist-avatar ${cls || ''}" src="${escapeHtml(g.cover)}" alt="" loading="lazy" decoding="async">`;
       return `<span class="artist-avatar artist-avatar-fallback ${cls || ''}" style="background:${artistFallbackColor(g.name)}">${escapeHtml(artistInitial(g.name))}</span>`;
     }
     export function artistTileHTML(g, i){

@@ -1,8 +1,9 @@
 import { timeGreeting, toast } from '../core/dom';
 import { artistMatchKey } from '../core/artist-names';
-import { playSong } from './player';
+import { auraYTVideoId, playSong, playYouTubeInsideAura } from './player';
 import { escapeHtml } from './radio';
 import { DEFAULT_COVER, readFeaturedVideos } from '../core/catalog';
+import { TOP_LANGUAGE_VIDEOS, videoThumbUrl } from '../core/home-videos';
 import { artistPhotoFor } from '../core/artist-photos';
 import { $, state } from '../core/state';
 import { getArtistGroups, getFilmGroups, setLibView, songItemHTML } from './library';
@@ -268,55 +269,70 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         </button>`).join('');
     }
 
-    /* Music videos rail: links picked in the admin panel come first and open
-       YouTube in a new tab. After them, library tracks with a YouTube id show
-       their real 16:9 video thumbnail; tracks without any video id fall back
-       to the square cover image. */
+    /* Music videos rail: YouTube music videos only, never library songs.
+       Links picked in the admin panel come first; top language hits fill the
+       rest. A card opens the video inside the Aura player in Video view. */
     let videosKey = '';
-    function hasVideoId(song: any): boolean { return /^[A-Za-z0-9_-]{11}$/.test(String(song?.videoId || '')); }
-    function videoThumb(song: any): string {
-      return hasVideoId(song) ? `https://i.ytimg.com/vi/${encodeURIComponent(String(song.videoId))}/hqdefault.jpg` : (song.img || DEFAULT_COVER);
-    }
     interface VideoRailItem {
-      key: string; title: string; artist: string; year: string; image: string; href: string; songId: string;
+      key: string; videoId: string; title: string; artist: string; meta: string; image: string;
     }
     function videoRailItems(): VideoRailItem[] {
       const items: VideoRailItem[] = [];
       const seen = new Set<string>();
-      for (const picked of readFeaturedVideos()) {
-        const id = String(picked.id || '').trim();
-        if (!/^[A-Za-z0-9_-]{11}$/.test(id) || seen.has(id)) continue;
+      const add = (videoId: string, title: string, artist: string, meta: string) => {
+        const id = String(videoId || '').trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(id) || seen.has(id)) return;
         seen.add(id);
+        const cleanArtist = String(artist || '').trim() || 'YouTube';
         items.push({
           key: 'yt:' + id,
-          title: String(picked.title || '').trim() || id,
-          artist: String(picked.artist || '').trim() || 'YouTube',
-          year: '',
-          image: `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`,
-          href: `https://www.youtube.com/watch?v=${encodeURIComponent(id)}`,
-          songId: '',
+          videoId: id,
+          title: String(title || '').trim() || id,
+          artist: cleanArtist,
+          meta: meta || cleanArtist,
+          image: videoThumbUrl(id),
         });
+      };
+      for (const picked of readFeaturedVideos()) {
+        add(picked.id, picked.title, picked.artist, String(picked.artist || '').trim() || 'YouTube');
       }
-      const songs = (state.songs || []).filter((song: any) => song && !song.missing && !song.isWebResult && (hasVideoId(song) || song.img));
-      const videos = songs.filter(hasVideoId);
-      const pool = videos.length ? videos : songs;
-      for (const song of pool) {
-        const vid = hasVideoId(song) ? String(song.videoId) : '';
-        if (vid && seen.has(vid)) continue;
-        if (vid) seen.add(vid);
-        items.push({
-          key: 'song:' + song.id,
-          title: song.title || 'Untitled',
-          artist: song.artist || 'Unknown artist',
-          year: song.year || '',
-          image: videoThumb(song),
-          href: '',
-          songId: String(song.id),
-        });
-        if (items.length >= 12) break;
+      for (const video of TOP_LANGUAGE_VIDEOS) {
+        add(video.id, video.title, video.artist, [video.artist, video.language, video.views].filter(Boolean).join(' · '));
       }
-      return items.slice(0, 12);
+      return items.slice(0, 24);
     }
+
+    let homeVideoQueue: VideoRailItem[] = [];
+    let homeVideoQueueIndex = -1;
+    function playHomeVideo(item: VideoRailItem, queue: VideoRailItem[], index: number): void {
+      if (!/^[A-Za-z0-9_-]{11}$/.test(item.videoId)) return;
+      homeVideoQueue = queue;
+      homeVideoQueueIndex = index;
+      const song = {
+        id: `youtube-${item.videoId}`, videoId: item.videoId, title: item.title, artist: item.artist,
+        img: item.image, url: '', favorite: false, isLocal: false, missing: false,
+        isYouTube: true, isWebResult: true, duration: 0,
+      };
+      void playYouTubeInsideAura(item.videoId, item.title, item.image, false, true, song, 'video');
+    }
+    /* The player asks this hook when a web video ends, so Play all moves to
+       the next home video. After the last one, library playback resumes. */
+    (globalThis as any).__auraHomeVideoNext = () => {
+      const current = homeVideoQueue[homeVideoQueueIndex];
+      if (!current || auraYTVideoId !== current.videoId) {
+        homeVideoQueue = [];
+        homeVideoQueueIndex = -1;
+        return false;
+      }
+      const next = homeVideoQueueIndex + 1;
+      if (next >= homeVideoQueue.length) {
+        homeVideoQueue = [];
+        homeVideoQueueIndex = -1;
+        return false;
+      }
+      playHomeVideo(homeVideoQueue[next], homeVideoQueue, next);
+      return true;
+    };
     export function renderHomeVideos(){
       const rail = $('homeVideosRail');
       const head = $('homeVideosHead');
@@ -333,18 +349,19 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         if(videosKey === 'empty') return;
         videosKey = 'empty'; head.style.display = 'none'; rail.style.display = 'none'; rail.innerHTML = ''; return;
       }
-      const key = videos.map(v => v.key + '|' + v.image + '|' + v.title + '|' + v.artist).join('~');
+      const key = videos.map(v => v.key + '|' + v.image + '|' + v.title + '|' + v.meta).join('~');
       if(key === videosKey) return;
       videosKey = key;
       head.style.display = ''; rail.style.display = '';
-      rail.innerHTML = videos.map(v => {
-        const body = `<div class="album-card-art"><img src="${escapeHtml(v.image)}" alt="${escapeHtml(v.title)}" loading="lazy" decoding="async"><span class="video-card-play" aria-hidden="true"><i class="fa-solid fa-${v.href ? 'arrow-up-right-from-square' : 'play'}"></i></span></div>
+      rail.innerHTML = videos.map(v => `
+        <button type="button" class="album-card video-card" data-play-video-id="${escapeHtml(v.videoId)}" data-video-title="${escapeHtml(v.title)}" data-video-artist="${escapeHtml(v.artist)}" data-video-image="${escapeHtml(v.image)}" title="${escapeHtml(v.title)}">
+          <div class="album-card-art">
+            <img src="${escapeHtml(v.image)}" alt="${escapeHtml(v.title)}" loading="lazy" decoding="async">
+            <span class="video-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span>
+          </div>
           <div class="album-card-name">${escapeHtml(v.title)}</div>
-          <div class="album-card-sub">${escapeHtml(v.artist)}${v.year ? ' · ' + escapeHtml(v.year) : ''}</div>`;
-        return v.href
-          ? `<a class="album-card video-card" href="${escapeHtml(v.href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(v.title)}">${body}</a>`
-          : `<button type="button" class="album-card video-card" data-play-song-id="${escapeHtml(v.songId)}" title="${escapeHtml(v.title)}">${body}</button>`;
-      }).join('');
+          <div class="album-card-sub">${escapeHtml(v.meta)}</div>
+        </button>`).join('');
     }
 
     export function scrollHomeFilms(direction: number){
@@ -1015,8 +1032,15 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
     document.addEventListener('click', async (event) => {
       const target = event.target as Element;
       if (target.closest<HTMLElement>('[data-videos-play-all]')) {
-        const ids = videoRailItems().map((item) => item.songId).filter(Boolean);
-        if (ids.length) playTrackSequence(ids, { source: 'library', label: 'Music videos', startId: ids[0] });
+        const items = videoRailItems();
+        if (items.length) playHomeVideo(items[0], items, 0);
+        return;
+      }
+      const videoButton = target.closest<HTMLElement>('[data-play-video-id]');
+      if (videoButton) {
+        const items = videoRailItems();
+        const index = items.findIndex(item => item.videoId === videoButton.dataset.playVideoId);
+        if (index >= 0) playHomeVideo(items[index], items, index);
         return;
       }
       const arrow = target.closest<HTMLElement>('[data-album-arrow]');
