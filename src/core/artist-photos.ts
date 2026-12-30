@@ -13,7 +13,6 @@ function nameKey(value: string): string {
 /* Spellings that differ between a catalogue credit and the saved file. */
 const PHOTO_ALIASES: Record<string, string[]> = {
   'sai-abhyankkar': ['sai-abhyankar'],
-  'a-r-rahman': ['ar-rahman', 'a-r-rahman'],
   'vidyasagar': ['vidya-sagar'],
 };
 
@@ -28,13 +27,11 @@ export function artistPhotoKeys(name: string): string[] {
 /* Photos that ship with the app. Surfaces render these immediately. */
 const KNOWN_PHOTOS: Record<string, string> = {
   'a-ha': `${PHOTO_DIR}/a-ha.jpg`,
-  'a-r-rahman': `${PHOTO_DIR}/a-r-rahman.jpg`,
   'arijit-singh': `${PHOTO_DIR}/arijit-singh.jpg`,
   'anirudh-ravichander': `${PHOTO_DIR}/anirudh-ravichander.jpg`,
   'ed-sheeran': `${PHOTO_DIR}/ed-sheeran.jpg`,
   'harris-jayaraj': `${PHOTO_DIR}/harris-jayaraj.jpg`,
   'ilaiyaraaja': `${PHOTO_DIR}/ilaiyaraaja.jpg`,
-  'jakes-bejoy': `${PHOTO_DIR}/jakes-bejoy.jpg`,
   'm-g-sreekumar': `${PHOTO_DIR}/m-g-sreekumar.jpg`,
   'sai-abhyankkar': `${PHOTO_DIR}/sai-abhyankar.jpg`,
   'sai-abhyankar': `${PHOTO_DIR}/sai-abhyankar.jpg`,
