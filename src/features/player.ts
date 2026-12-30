@@ -12,7 +12,7 @@ import { getAudioStreamUrl, hfFileUrl } from '../core/catalog';
 import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
 import { ParallelAudioDeck, type VersionLoudness, type VersionSources } from '../core/parallel-audio-deck';
 import { canHover, preloadTrack, warmAllowed, warmSong } from '../core/audio-prefetch';
-import { fetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics, isInlineLyricsEnabled, setInlineLyricsEnabled, toggleInlineLyrics } from './lyrics';
+import { fetchLyricsForTrack, prefetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics, isInlineLyricsEnabled, setInlineLyricsEnabled, toggleInlineLyrics } from './lyrics';
 import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
 /* ===== 2955-2994 ===== */
     export const dynamicColorCache = {};
@@ -814,9 +814,15 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       setupMainMediaSession();
       if (lyricsPanelOpen() || (isPlayerOverlayOpen() && isInlineLyricsEnabled())) {
         prepareLyricsForNewSong(song.title,song.artist,song.videoId);
-        void fetchLyricsForTrack(song.title,song.artist,song.duration,song.videoId).then((lyrics) => {
+        void prefetchLyricsForTrack(song.title,song.artist,song.duration,song.videoId).then((lyrics) => {
           if (generation === audioLoadGeneration) renderLyrics(lyrics);
         });
+      } else if (isPlayerOverlayOpen() || isInlineLyricsEnabled()) {
+        /* Warm the lyrics cache in the background so the Lyrics button opens
+           at once instead of waiting for every source on the tap. */
+        window.setTimeout(() => {
+          if (generation === audioLoadGeneration) void prefetchLyricsForTrack(song.title, song.artist, song.duration, song.videoId);
+        }, 150);
       }
     }
 
@@ -833,15 +839,18 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
     /* Load lyrics for the large player's image area when the player opens.
        The same lyrics also feed the side sheet; only one fetch runs per track. */
     export function refreshPlayerLyrics(): void{
-      if (!isPlayerOverlayOpen() || !isInlineLyricsEnabled()) return;
+      if (!isPlayerOverlayOpen()) return;
       const cur = getCurrentActiveTrack();
       if (!cur) return;
       const key = getTrackKey(cur.title, cur.artist);
-      if (lyricsCache.has(key)) { renderLyrics(lyricsCache.get(key) || null); return; }
-      prepareLyricsForNewSong(cur.title, cur.artist, cur.videoId);
+      if (lyricsCache.has(key)) {
+        if (isInlineLyricsEnabled()) renderLyrics(lyricsCache.get(key) || null);
+        return;
+      }
+      if (isInlineLyricsEnabled()) prepareLyricsForNewSong(cur.title, cur.artist, cur.videoId);
       const request = playRequestSequence;
-      void fetchLyricsForTrack(cur.title, cur.artist, cur.duration, cur.videoId).then((lyrics) => {
-        if (request === playRequestSequence) renderLyrics(lyrics);
+      void prefetchLyricsForTrack(cur.title, cur.artist, cur.duration, cur.videoId).then((lyrics) => {
+        if (request === playRequestSequence && isInlineLyricsEnabled() && isPlayerOverlayOpen()) renderLyrics(lyrics);
       });
     }
 

@@ -65,8 +65,8 @@ export function renderArtistPage(root: HTMLElement, artist: ArtistPageEntry, opt
   const prefix = options.prefix;
   const disabled = artist.songs.some(trackAvailable) ? '' : 'disabled';
   root.innerHTML = `
-    <button type="button" class="artist-detail-back-btn" data-artist-back>
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg><span>Back to Artists</span>
+    <button type="button" class="app-back-btn artist-detail-back-btn" data-artist-back>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg><span>Back</span>
     </button>
     <div class="artist-detail-layout">
       <section class="artist-hero-card" id="${prefix}HeroCard" aria-labelledby="${prefix}Name">

@@ -1,6 +1,6 @@
 import { stateHTML } from '../core/dom';
 import { DEFAULT_COVER } from '../core/catalog';
-import { getArtistGroups, songItemHTML } from './library';
+import { getArtistGroups, searchAlbums, searchFilms, songItemHTML } from './library';
 import { searchPlaylists } from './playlists';
 import { goTab } from '../ui/nav';
 import { $, state } from '../core/state';
@@ -85,6 +85,27 @@ function renderPlaylistMatches(query: string): void {
   </button>`).join('');
 }
 
+/* ---------- Album and film matches ----------
+   Searching a movie or album name also finds that collection, in the same
+   card style as playlist results. */
+function renderCollectionMatches(hostId: string, hits: Array<{ name: string; subtitle: string; cover: string }>, attr: string, kind: string): void {
+  const host = $(hostId);
+  if (!host) return;
+  if (!hits.length) { host.hidden = true; host.innerHTML = ''; return; }
+  host.hidden = false;
+  host.innerHTML = hits.map((hit) => `<button type="button" class="search-artist-result search-playlist-result" data-${attr}="${escapeAttr(hit.name)}" aria-label="Open ${kind} ${escapeAttr(hit.name)}">
+    ${hit.cover ? `<img src="${escapeAttr(hit.cover)}" alt="" loading="lazy" decoding="async">` : `<span class="search-playlist-cover" aria-hidden="true"><i class="fa-solid ${kind === 'film' ? 'fa-film' : 'fa-compact-disc'}"></i></span>`}
+    <span class="search-artist-meta"><span class="search-artist-name">${escapeHtmlText(hit.name)}</span><span class="search-artist-sub">${escapeHtmlText(hit.subtitle)}</span></span>
+    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+  </button>`).join('');
+}
+function renderAlbumMatches(query: string): void {
+  renderCollectionMatches('searchAlbumsList', query.length >= 2 ? searchAlbums(query, 4) : [], 'search-album', 'album');
+}
+function renderFilmMatches(query: string): void {
+  renderCollectionMatches('searchFilmsList', query.length >= 2 ? searchFilms(query, 4) : [], 'search-film', 'film');
+}
+
 function escapeHtmlText(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] as string));
 }
@@ -118,6 +139,17 @@ function formatSeconds(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));
   const minutes = Math.floor(total / 60), rest = total % 60;
   return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+/* YouTube search also returns trailers, vlogs and clips. Only titles that
+   read like songs are kept, so the web results show songs only. */
+const NON_SONG_TITLE = /\b(full movie|full film|movie trailer|trailer|teaser|vlog|podcast|interview|reaction|behind the scenes|making of|web series|episode|comedy|prank|review|unboxing|gameplay|walkthrough|highlights|news|debate|speech|status video|shorts|recap|explained|tutorial|how to|jukebox|video jukebox|audio jukebox|best scene|movie scene|climax scene|emotional scene)\b/i;
+export function looksLikeSong(result: WebResult): boolean {
+  if (NON_SONG_TITLE.test(result.title)) return false;
+  const channel = String(result.artist || '').toLowerCase();
+  if (/- topic$/.test(channel) || /vevo$/.test(channel)) return true;
+  if (result.durationSeconds > 0 && (result.durationSeconds < 25 || result.durationSeconds > 15 * 60)) return false;
+  return true;
 }
 
 function normalizeWebItem(raw: any): WebResult | null {
@@ -183,7 +215,7 @@ function renderWebResults(): void {
   }
   if (webState === 'done') {
     label.textContent = `From YouTube · ${webResults.length} result${webResults.length === 1 ? '' : 's'}`;
-    status.textContent = webResults.length ? 'Plays from YouTube.' : 'No videos found for this search.';
+    status.textContent = webResults.length ? 'Songs only. Plays from YouTube.' : 'No song results found for this search.';
     list.innerHTML = webResults.map((result) => `<div class="song-item web-result-item">
       <button type="button" class="song-info" data-web-video-id="${escapeAttr(result.videoId)}" aria-label="Play ${escapeAttr(result.title)} on YouTube">
         <img src="${escapeAttr(result.thumbnail)}" alt="" loading="lazy" decoding="async">
@@ -236,14 +268,14 @@ async function fetchWebResults(query: string, signal?: AbortSignal): Promise<Web
 export async function searchYouTube(query: string): Promise<WebResult[]> {
   const text = String(query || '').trim();
   if (text.length < 2) return [];
-  try { return await fetchWebResults(text); } catch { return []; }
+  try { return (await fetchWebResults(text)).filter(looksLikeSong); } catch { return []; }
 }
 
 async function runWebSearch(query: string, token: number, signal?: AbortSignal): Promise<void> {
   try {
     const results = await fetchWebResults(query, signal);
     if (token !== webToken) return;
-    webResults = results;
+    webResults = results.filter(looksLikeSong);
     webState = 'done';
     renderWebResults();
   } catch {
@@ -405,6 +437,8 @@ export function applySearch(): void {
   syncCategoryChrome();
   renderResults();
   renderArtistMatches(query);
+  renderAlbumMatches(query);
+  renderFilmMatches(query);
   renderPlaylistMatches(query);
   if (query.length >= 2 && currentResults.length === 0) scheduleWebSearch(query);
   else clearWebSearch();
@@ -455,6 +489,8 @@ export function closeSearch(clear = true): void {
     renderedCount = 0;
     $('searchResultsList')?.replaceChildren();
     renderArtistMatches('');
+    renderAlbumMatches('');
+    renderFilmMatches('');
     renderPlaylistMatches('');
     clearWebSearch();
     syncCategoryChrome();
@@ -536,6 +572,24 @@ $('searchMoreBtn')?.addEventListener('click', () => {
 });
 
 /* Artist card in the search panel: close search and open the artist page. */
+$('searchAlbumsList')?.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-search-album]');
+  if (!button) return;
+  const name = button.dataset.searchAlbum || '';
+  if (!name) return;
+  closeSearch(true);
+  (globalThis as any).openAlbumDetail?.(name);
+});
+
+$('searchFilmsList')?.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-search-film]');
+  if (!button) return;
+  const name = button.dataset.searchFilm || '';
+  if (!name) return;
+  closeSearch(true);
+  (globalThis as any).openFilmDetail?.(name);
+});
+
 $('searchPlaylistsList')?.addEventListener('click', (event) => {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-search-playlist]');
   if (!button) return;

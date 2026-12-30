@@ -53,6 +53,9 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       void renderFeaturedArtistsShelf();
       renderHomeAlbums();
       renderHomeFilms();
+      renderHomeNewReleases();
+      renderHomeLanguages();
+      renderHomeVideos();
       const favCount = state.songs.filter(s=>s.favorite).length;
       const last = state.recentlyPlayed[0] ? state.songs.find(s=>s.id===state.recentlyPlayed[0].id) : null;
 
@@ -196,6 +199,114 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       `;
     }
 
+    /* New in 2026: albums released this year, else songs tagged 2026. */
+    let newReleasesKey = '';
+    export function renderHomeNewReleases(){
+      const rail = $('homeNewReleasesRail');
+      const head = $('homeNewReleasesHead');
+      if(!rail || !head) return;
+      if(!state.songs || !state.songs.length){
+        if(state.catalogLoading){
+          if(newReleasesKey === 'loading') return;
+          newReleasesKey = 'loading';
+          head.style.display = ''; rail.style.display = '';
+          if(!rail.querySelector('.skeleton-block')) rail.innerHTML = Array.from({length: 8}, () => albumSkeleton).join('');
+          return;
+        }
+        newReleasesKey = 'empty'; head.style.display = 'none'; rail.style.display = 'none'; rail.innerHTML = ''; return;
+      }
+      const albums = getAlbumGroups().filter((album) => {
+        const year = Number((String(album.year || '').match(/(?:19|20)\d{2}/) || [])[0]);
+        return year === 2026;
+      });
+      const songs = albums.length ? [] : state.songs.filter((song: any) => String(song.year || '').includes('2026') && !song.isWebResult);
+      if(!albums.length && !songs.length){
+        if(newReleasesKey === 'empty') return;
+        newReleasesKey = 'empty'; head.style.display = 'none'; rail.style.display = 'none'; rail.innerHTML = ''; return;
+      }
+      const key = (albums.length
+        ? albums.slice(0, 16).map(a => a.name + '|' + a.cover + '|' + a.songs.length).join('~')
+        : songs.slice(0, 16).map((s: any) => s.id + '|' + s.img + '|' + s.title).join('~')) + '|n:' + (albums.length || songs.length);
+      if(key === newReleasesKey) return;
+      newReleasesKey = key;
+      head.style.display = ''; rail.style.display = '';
+      rail.innerHTML = albums.length
+        ? albums.slice(0, 16).map(a => `
+          <button type="button" class="album-card" data-open-album="${escapeHtml(a.name)}" title="${escapeHtml(a.name)}">
+            <div class="album-card-art"><img src="${escapeHtml(a.cover || DEFAULT_COVER)}" alt="${escapeHtml(a.name)}" loading="lazy" decoding="async"><span class="album-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span></div>
+            <div class="album-card-name">${escapeHtml(a.name)}</div>
+            <div class="album-card-sub">${escapeHtml(a.artist || 'Various artists')} · ${escapeHtml(a.year || '2026')}</div>
+          </button>`).join('')
+        : songs.slice(0, 16).map((song: any) => `
+          <button type="button" class="album-card" data-play-song-id="${escapeHtml(song.id)}" title="${escapeHtml(song.title || '')}">
+            <div class="album-card-art"><img src="${escapeHtml(song.img || DEFAULT_COVER)}" alt="${escapeHtml(song.title || '')}" loading="lazy" decoding="async"><span class="album-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span></div>
+            <div class="album-card-name">${escapeHtml(song.title || 'Untitled')}</div>
+            <div class="album-card-sub">${escapeHtml(song.artist || 'Unknown artist')} · 2026</div>
+          </button>`).join('');
+    }
+
+    /* Languages rail: one card per language playlist built from the library. */
+    let languagesKey = '';
+    export function renderHomeLanguages(){
+      const rail = $('homeLanguagesRail');
+      const head = $('homeLanguagesHead');
+      if(!rail || !head) return;
+      const languages = getSmartPlaylists().filter((playlist) => playlist.subtitle.startsWith('Language ·'));
+      if(!languages.length){
+        if(languagesKey === 'empty') return;
+        languagesKey = 'empty'; head.style.display = 'none'; rail.style.display = 'none'; rail.innerHTML = ''; return;
+      }
+      const key = languages.map(p => p.id + '|' + p.songs.length + '|' + p.cover).join('~');
+      if(key === languagesKey) return;
+      languagesKey = key;
+      head.style.display = ''; rail.style.display = '';
+      rail.innerHTML = languages.map(p => `
+        <button type="button" class="album-card language-card" data-smart-playlist="${escapeHtml(p.id)}" title="${escapeHtml(p.title)}">
+          <div class="album-card-art"><img src="${escapeHtml(p.cover || p.covers[0] || DEFAULT_COVER)}" alt="${escapeHtml(p.title)}" loading="lazy" decoding="async"><span class="album-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span></div>
+          <div class="album-card-name">${escapeHtml(p.title)}</div>
+          <div class="album-card-sub">Language · ${p.songs.length} song${p.songs.length === 1 ? '' : 's'}</div>
+        </button>`).join('');
+    }
+
+    /* Music videos rail: playable video cards built from the library. */
+    let videosKey = '';
+    function videoPool(): any[] {
+      const songs = (state.songs || []).filter((song: any) => song && !song.missing && !song.isWebResult && song.img);
+      const yt = songs.filter((song: any) => song.isYouTube && song.videoId);
+      const rest = songs.filter((song: any) => !(song.isYouTube && song.videoId));
+      return [...yt, ...rest].slice(0, 12);
+    }
+    export function renderHomeVideos(){
+      const rail = $('homeVideosRail');
+      const head = $('homeVideosHead');
+      if(!rail || !head) return;
+      if(!state.songs || !state.songs.length){
+        if(state.catalogLoading){
+          if(videosKey === 'loading') return;
+          videosKey = 'loading';
+          head.style.display = ''; rail.style.display = '';
+          if(!rail.querySelector('.skeleton-block')) rail.innerHTML = Array.from({length: 4}, () => `<div class="album-card video-card" aria-hidden="true"><div class="album-card-art skeleton-block"></div><div class="album-card-name skeleton-block skeleton-line" style="width:72%;margin-top:10px"></div><div class="album-card-sub skeleton-block skeleton-line short" style="width:40%;margin-top:6px"></div></div>`).join('');
+          return;
+        }
+        videosKey = 'empty'; head.style.display = 'none'; rail.style.display = 'none'; rail.innerHTML = ''; return;
+      }
+      const videos = videoPool();
+      if(!videos.length){
+        if(videosKey === 'empty') return;
+        videosKey = 'empty'; head.style.display = 'none'; rail.style.display = 'none'; rail.innerHTML = ''; return;
+      }
+      const key = videos.map(song => song.id + '|' + song.img + '|' + song.title).join('~');
+      if(key === videosKey) return;
+      videosKey = key;
+      head.style.display = ''; rail.style.display = '';
+      rail.innerHTML = videos.map(song => `
+        <button type="button" class="album-card video-card" data-play-song-id="${escapeHtml(song.id)}" title="${escapeHtml(song.title || '')}">
+          <div class="album-card-art"><img src="${escapeHtml(song.img || DEFAULT_COVER)}" alt="${escapeHtml(song.title || '')}" loading="lazy" decoding="async"><span class="video-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span></div>
+          <div class="album-card-name">${escapeHtml(song.title || 'Untitled')}</div>
+          <div class="album-card-sub">${escapeHtml(song.artist || 'Unknown artist')}${song.year ? ' · ' + escapeHtml(song.year) : ''}</div>
+        </button>`).join('');
+    }
+
     export function scrollHomeFilms(direction: number){
       const rail = $('homeFilmsRail');
       if(!rail) return;
@@ -279,7 +390,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if(albumDetail) albumDetail.style.display = 'none';
       view.style.display = 'block';
       view.innerHTML = `<div class="home-collection-head">
-        <button type="button" class="home-collection-back" data-home-collection-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
+        <button type="button" class="app-back-btn home-collection-back" data-home-collection-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
         <div class="home-collection-title-wrap"><h2 class="home-collection-title">${title}</h2><p class="home-collection-sub">${songs.length} song${songs.length === 1 ? '' : 's'}</p></div>
         <div class="home-collection-actions">
           <button type="button" class="ytm-play-all-btn" data-home-collection-play ${songs.length ? '' : 'disabled'}><i class="fa-solid fa-play" aria-hidden="true"></i> Play all</button>
@@ -342,7 +453,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if(albumDetail) albumDetail.style.display = 'none';
       view.style.display = 'block';
       const smartCover = smart.cover || String(songs.find((song: any) => song?.img)?.img || '');
-      view.innerHTML = `<button type="button" class="home-collection-back" data-smart-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
+      view.innerHTML = `<button type="button" class="app-back-btn home-collection-back" data-smart-back aria-label="Back to Home"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span>Back</span></button>
         <div class="pl-hero home-smart-hero">
           <div class="pl-cover pl-hero-cover playlist-cover-single playlist-cover-photo" aria-hidden="true">${smartCover
             ? `<img src="${escapeHtml(smartCover)}" alt="" loading="lazy" decoding="async">`
@@ -442,6 +553,10 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
     /* Quick picks shows one short page at a time, so the feed below stays
        close enough to reach without a long scroll. */
     const QUICK_PICKS_PAGE_SIZE = 5;
+    /* Desktop shows a 4 x 3 grid: 11 songs plus the See all card. */
+    function quickPageSize(): number {
+      return typeof window !== 'undefined' && window.matchMedia('(min-width: 900px)').matches ? 11 : QUICK_PICKS_PAGE_SIZE;
+    }
 
     /* A heart tap changes one boolean. Rebuilding the picks, the artist shelf
        and 493 library rows for it is what made favouriting feel sticky, so the
@@ -490,7 +605,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         quickPickOrder = shuffle(state.songs.filter((song) => !song.missing && !song.isWebResult)).map((song) => String(song.id));
       }
       const pool = quickPicksPool();
-      const pageSize = QUICK_PICKS_PAGE_SIZE;
+      const pageSize = quickPageSize();
       const totalPages = Math.max(1, Math.ceil(pool.length / pageSize));
       const page = currentQuickPage >= totalPages ? 0 : currentQuickPage;
       return new Set(pool.slice(page * pageSize, page * pageSize + pageSize).map((song) => String(song.id)));
@@ -539,14 +654,14 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if (!quickPickOrder.length) quickPickOrder = shuffle(pool).map((song) => String(song.id));
       pool = arrangeQuickPool(pool);
 
-      const pageSize = QUICK_PICKS_PAGE_SIZE; // 5 songs plus the See all card
+      const pageSize = quickPageSize();
       const totalPages = Math.max(1, Math.ceil(pool.length / pageSize));
       if(typeof page === 'number') currentQuickPage = ((page % totalPages) + totalPages) % totalPages;
       if(currentQuickPage >= totalPages) currentQuickPage = 0;
 
       const start = currentQuickPage * pageSize;
       const slice = pool.slice(start, start + pageSize);
-      const nextKey = currentMood + '|' + currentQuickPage + '|' + state.currentIndex + '|' + (state.isPlaying ? 1 : 0) + '|' + pool.length + '|' + slice.map(s => s.id).join(',');
+      const nextKey = currentMood + '|' + currentQuickPage + '|' + state.currentIndex + '|' + (state.isPlaying ? 1 : 0) + '|' + pool.length + '|' + pageSize + '|' + slice.map(s => s.id).join(',');
       if (nextKey === quickPicksKey) return;
       quickPicksKey = nextKey;
 
@@ -647,8 +762,44 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         }).observe(bar);
       }
       window.addEventListener('resize', () => syncHomeChipPill(false));
+      const quickMq = window.matchMedia('(min-width: 900px)');
+      quickMq.addEventListener('change', () => { currentQuickPage = 0; quickPicksKey = ''; renderQuickPicks(); });
+      $('homePlusBtn')?.addEventListener('click', (event) => { event.preventDefault(); openHomePlusMenu(); });
       syncHomeChipPill(false);
       document.fonts?.ready.then(() => syncHomeChipPill(false));
+    }
+
+    /* The Home "+" button opens two clear choices instead of a bare modal. */
+    function closeHomePlusMenu(){
+      document.getElementById('homePlusMenu')?.remove();
+      document.getElementById('homePlusBtn')?.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', onHomeMenuDocClick, true);
+      document.removeEventListener('keydown', onHomeMenuKey);
+      window.removeEventListener('scroll', closeHomePlusMenu, true);
+    }
+    function onHomeMenuKey(event: KeyboardEvent){ if(event.key === 'Escape') closeHomePlusMenu(); }
+    function onHomeMenuDocClick(event: Event){ if(!(event.target as Element | null)?.closest('#homePlusMenu, #homePlusBtn')) closeHomePlusMenu(); }
+    export function openHomePlusMenu(){
+      const button = $('homePlusBtn');
+      if(!button) return;
+      if(document.getElementById('homePlusMenu')){ closeHomePlusMenu(); return; }
+      const rect = button.getBoundingClientRect();
+      const menu = document.createElement('div');
+      menu.id = 'homePlusMenu';
+      menu.className = 'home-plus-menu';
+      menu.setAttribute('role', 'menu');
+      menu.style.top = `${Math.round(rect.bottom + 8)}px`;
+      menu.style.left = `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - 252)))}px`;
+      menu.innerHTML = `<a class="home-plus-item" role="menuitem" href="/rooms"><span class="home-plus-icon" aria-hidden="true"><i class="fa-solid fa-headphones"></i></span><span><b>Listen together</b><small>Share a room with friends</small></span></a>
+        <button type="button" class="home-plus-item" role="menuitem" data-plus-create-playlist><span class="home-plus-icon" aria-hidden="true"><i class="fa-solid fa-bars-staggered"></i></span><span><b>Create playlist</b><small>Build a new collection</small></span></button>`;
+      document.body.appendChild(menu);
+      button.setAttribute('aria-expanded', 'true');
+      menu.querySelector<HTMLElement>('[data-plus-create-playlist]')?.addEventListener('click', () => { closeHomePlusMenu(); (globalThis as any).openPlaylistModal?.(); });
+      requestAnimationFrame(() => {
+        document.addEventListener('click', onHomeMenuDocClick, true);
+        document.addEventListener('keydown', onHomeMenuKey);
+        window.addEventListener('scroll', closeHomePlusMenu, true);
+      });
     }
 
     export interface ArtistDirectoryEntry extends ArtistPageEntry {
@@ -822,6 +973,11 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
 
     document.addEventListener('click', async (event) => {
       const target = event.target as Element;
+      if (target.closest<HTMLElement>('[data-videos-play-all]')) {
+        const ids = videoPool().map((song) => song.id);
+        if (ids.length) playTrackSequence(ids, { source: 'library', label: 'Music videos', startId: ids[0] });
+        return;
+      }
       const arrow = target.closest<HTMLElement>('[data-album-arrow]');
       if (arrow) { scrollHomeAlbums(Number(arrow.dataset.albumArrow) || 1); return; }
       const railArrow = target.closest<HTMLElement>('[data-rail-arrow]');
@@ -882,6 +1038,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       (window as any).openHomeFilms = openHomeFilms;
       (window as any).openFilmDetail = openFilmDetail;
       (window as any).closeFilmDetail = closeFilmDetail;
+      (window as any).openHomePlusMenu = openHomePlusMenu;
     }
 
     /* Spotlights use the same artist names and collections as the directory. */

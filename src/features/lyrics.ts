@@ -77,6 +77,10 @@ try { inlineLyricsEnabled = localStorage.getItem('auraLyricsInPlayer') === '1'; 
 
 export function isInlineLyricsEnabled(): boolean { return inlineLyricsEnabled; }
 let inlineActiveIdx = -1;
+let inlineUserScrolling = false;
+let inlineProgrammaticScroll = false;
+let inlineProgrammaticTimer: any = null;
+let inlineScrollBound = false;
 let userIsScrolling = false;
 let userScrollTimeout: any = null;
 let isProgrammaticScroll = false;
@@ -1194,7 +1198,23 @@ export function setInlineLyricsEnabled(enabled: boolean): void {
   inlineLyricsEnabled = enabled;
   try { localStorage.setItem('auraLyricsInPlayer', enabled ? '1' : '0'); } catch (_) {}
   if (enabled) ensureCurrentLyrics();
-  refreshInlineLyricsVisibility();
+  /* Show the loading view at once so the Lyrics button reacts on the tap. */
+  refreshInlineLyricsVisibility(enabled);
+}
+
+/* One fetch per track: prefetch, the Lyrics button and the player share it. */
+const lyricsRequests = new Map<string, Promise<ParsedLyrics | null>>();
+export function prefetchLyricsForTrack(rawTitle: string, rawArtist: string, duration?: number, videoId?: string): Promise<ParsedLyrics | null> {
+  const { title, artist } = parseArtistAndTitle(rawTitle, rawArtist);
+  const key = getTrackKey(title, artist);
+  if (lyricsCache.has(key)) return Promise.resolve(lyricsCache.get(key) ?? null);
+  const existing = lyricsRequests.get(key);
+  if (existing) return existing;
+  const request = fetchLyricsForTrack(rawTitle, rawArtist, duration, videoId)
+    .catch(() => null)
+    .finally(() => { lyricsRequests.delete(key); });
+  lyricsRequests.set(key, request);
+  return request;
 }
 
 /* First press of the Lyrics button starts the fetch for the current track. */
@@ -1202,10 +1222,20 @@ function ensureCurrentLyrics(): void {
   if (currentLyrics && currentLyrics.lines.length) return;
   const song = state.songs[state.currentIndex];
   if (!song) return;
-  const key = getTrackKey(song.title, song.artist);
+  const { title, artist } = parseArtistAndTitle(song.title, song.artist);
+  const key = getTrackKey(title, artist);
   if (lyricsCache.has(key)) { renderLyrics(lyricsCache.get(key) || null); return; }
-  prepareLyricsForNewSong(song.title, song.artist, song.videoId);
-  void fetchLyricsForTrack(song.title, song.artist, song.duration, song.videoId).then((found) => renderLyrics(found));
+  /* Keep the loading view that is already on screen when the track matches. */
+  if (currentTrackKey !== key) prepareLyricsForNewSong(song.title, song.artist, song.videoId);
+  else renderInlineLyrics(null, true);
+  refreshInlineLyricsVisibility(true);
+  void prefetchLyricsForTrack(song.title, song.artist, song.duration, song.videoId).then((found) => {
+    const current = state.songs[state.currentIndex];
+    if (!current) return;
+    const now = parseArtistAndTitle(current.title, current.artist);
+    if (getTrackKey(now.title, now.artist) !== key) return;
+    renderLyrics(found);
+  });
 }
 
 export function toggleInlineLyrics(): void {
@@ -1218,12 +1248,15 @@ function renderInlineLyrics(lyrics: ParsedLyrics | null, loading = false): void 
   const viewport = inlineLyricsNode('inlineLyricsViewport');
   if (!source || !track || !viewport) return;
   inlineActiveIdx = -1;
+  inlineUserScrolling = false;
+  updateInlineSyncButton(false);
   track.classList.remove('align-left', 'align-center');
   track.classList.add(`align-${alignMode}`);
   viewport.classList.remove('unsynced');
   viewport.scrollTop = 0;
   track.style.transition = 'none';
   track.style.transform = '';
+  bindInlineScroll();
   if (loading) {
     source.textContent = 'Searching for lyrics…';
     track.innerHTML = '<div class="inline-lyrics-note">Finding lyrics for this song…</div>';
@@ -1276,22 +1309,63 @@ function markInlineLyricLines(active: number): void {
   });
 }
 
+function inlineActiveTarget(): number {
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  const track = inlineLyricsNode('inlineLyricsTrack');
+  if (!viewport || !track) return 0;
+  const active = track.querySelector<HTMLElement>('.il-line.active');
+  if (!active) return 0;
+  return Math.max(0, active.offsetTop - viewport.clientHeight * 0.34 + active.offsetHeight / 2);
+}
+
+function inlineSyncButton(): HTMLElement | null {
+  return inlineLyricsNode('inlineLyricsSyncBtn');
+}
+function updateInlineSyncButton(show: boolean): void {
+  const button = inlineSyncButton();
+  if (button) button.hidden = !show;
+}
+function bindInlineScroll(): void {
+  const viewport = inlineLyricsNode('inlineLyricsViewport');
+  if (!viewport || inlineScrollBound) return;
+  inlineScrollBound = true;
+  viewport.addEventListener('scroll', () => {
+    if (inlineProgrammaticScroll || viewport.classList.contains('unsynced')) return;
+    const away = Math.abs(viewport.scrollTop - inlineActiveTarget()) > 56;
+    if (away) {
+      inlineUserScrolling = true;
+      updateInlineSyncButton(true);
+    } else if (inlineUserScrolling) {
+      inlineUserScrolling = false;
+      updateInlineSyncButton(false);
+    }
+  }, { passive: true });
+}
+
+/* The Sync lyrics button: jump back to the line that is playing now. */
+export function resumeInlineLyricsSync(): void {
+  inlineUserScrolling = false;
+  updateInlineSyncButton(false);
+  centerInlineLyric(true);
+}
+
 function centerInlineLyric(smooth = true): void {
   const viewport = inlineLyricsNode('inlineLyricsViewport');
   const track = inlineLyricsNode('inlineLyricsTrack');
   if (!viewport || !track || viewport.classList.contains('unsynced')) return;
   const active = track.querySelector<HTMLElement>('.il-line.active');
   const height = viewport.clientHeight;
+  inlineProgrammaticScroll = true;
+  if (inlineProgrammaticTimer) clearTimeout(inlineProgrammaticTimer);
+  inlineProgrammaticTimer = setTimeout(() => { inlineProgrammaticScroll = false; }, smooth ? 520 : 90);
   if (!active || height <= 0) {
-    track.style.transition = 'none';
-    track.style.transform = 'translateY(0)';
-    requestAnimationFrame(() => { track.style.transition = ''; });
+    track.style.transform = '';
+    viewport.scrollTo({ top: 0, behavior: 'auto' });
     return;
   }
-  const y = height * 0.34 - (active.offsetTop + active.offsetHeight / 2);
-  track.style.transition = smooth ? '' : 'none';
-  track.style.transform = `translateY(${Math.round(y)}px)`;
-  if (!smooth) requestAnimationFrame(() => { track.style.transition = ''; });
+  track.style.transform = '';
+  const target = Math.max(0, active.offsetTop - height * 0.34 + active.offsetHeight / 2);
+  viewport.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
 }
 
 function updateInlineLyricProgress(idx: number): void {
@@ -1300,7 +1374,7 @@ function updateInlineLyricProgress(idx: number): void {
   if (!viewport || viewport.classList.contains('unsynced')) return;
   inlineActiveIdx = idx;
   markInlineLyricLines(idx);
-  centerInlineLyric(true);
+  if (!inlineUserScrolling) centerInlineLyric(true);
 }
 
 /* Real-Time Progress Tracker with Word-by-word / Syllable progressive wipe */
@@ -1484,6 +1558,7 @@ if (typeof window !== 'undefined') {
     }
   };
   (window as any).resumeLyricsAutoScroll = resumeLyricsAutoScroll;
+  (window as any).resumeInlineLyricsSync = resumeInlineLyricsSync;
   (window as any).centerActiveLyricLine = centerActiveLyricLine;
   (window as any).toggleLyricsTranslation = toggleLyricsTranslation;
   (window as any).toggleLyricsTranslit = toggleLyricsTranslit;
@@ -1507,10 +1582,16 @@ if (typeof document !== 'undefined') {
       toggleInlineLyrics();
       return;
     }
+    if (target.closest('#inlineLyricsSyncBtn')) {
+      resumeInlineLyricsSync();
+      return;
+    }
     const line = target.closest<HTMLElement>('#inlineLyricsTrack .il-line');
     if (!line) return;
     const viewport = inlineLyricsNode('inlineLyricsViewport');
     if (viewport?.classList.contains('unsynced')) return;
+    inlineUserScrolling = false;
+    updateInlineSyncButton(false);
     (window as any).seekToLyric?.(Number(line.dataset.time) || 0);
   });
 }

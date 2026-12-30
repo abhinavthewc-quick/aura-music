@@ -1,3 +1,20 @@
+/* Aura confirmation card. Replaces native browser confirm dialogs so the
+   website name and browser Cancel/OK labels never show. */
+.aura-confirm { position: fixed; z-index: 20000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--overlay-scrim); opacity: 0; transition: opacity var(--dur-fast); }
+.aura-confirm.active { opacity: 1; }
+.aura-confirm-card { width: min(400px, 100%); padding: 24px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); box-shadow: var(--shadow-overlay); text-align: center; transform: translateY(8px) scale(.98); transition: transform var(--dur) var(--ease-out); }
+.aura-confirm.active .aura-confirm-card { transform: none; }
+.aura-confirm-icon { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 20px; }
+.aura-confirm-icon.is-danger { background: var(--danger-soft); color: var(--danger); }
+.aura-confirm-title { margin: 0 0 8px; color: var(--text); font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.aura-confirm-message { max-width: 34ch; margin: 0 auto; color: var(--text-sub); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.aura-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+.aura-confirm-btn { min-height: var(--tap); padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.aura-confirm-btn:hover { background: var(--hover); }
+.aura-confirm-btn.ok { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.aura-confirm-btn.ok:hover { background: var(--accent); filter: brightness(1.06); }
+.aura-confirm-btn.ok.danger { border-color: var(--danger); background: var(--danger); color: #fff; }
+
 /* Dialog geometry and utility surfaces. Features own their interior rows. */
 .modal-overlay, .help-overlay, .name-modal { position: fixed; z-index: 1300; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; background: var(--overlay-scrim); }
 .modal-overlay.active, .help-overlay.open, .name-modal.active { display: flex; }

@@ -1,4 +1,4 @@
-import { getSavedUserName, toast } from '../core/dom';
+import { confirmDialog, getSavedUserName, toast } from '../core/dom';
 import {
   clearSession, getSession, isValidUsername, normalizeUsername,
   setProfileUsername, setSession,
@@ -6,8 +6,12 @@ import {
 import { $, state } from '../core/state';
 import { clearCloudSession } from '../core/user-account';
 /* ===== 4216-4287 ===== */
-    export function resetApp() {
-        if(confirm("Delete all added tracks and reset?")) {
+    export async function resetApp() {
+        if (await confirmDialog({
+            title: 'Reset Aura Music?',
+            message: 'This removes all added tracks and saved settings from this browser.',
+            confirmLabel: 'Delete and reset', cancelLabel: 'Cancel', danger: true,
+        })) {
             localStorage.clear();
             location.reload();
         }
@@ -117,7 +121,7 @@ import { clearCloudSession } from '../core/user-account';
     $('settingsCloseBtn').onclick=closeSettings;
     $('settingsModal').onclick=e=>{if(e.target===$('settingsModal'))closeSettings();};
     [['settingAutoplayNext','autoplayNext'],['settingRememberVolume','rememberVolume'],['settingReduceMotion','reduceMotion']].forEach(([id,key])=>{ $(id).onchange=e=>{auraSettings[key]=e.target.checked;saveAuraSettings();applyAuraSettings();toast(e.target.checked?'Setting enabled':'Setting disabled','circle-check');}; });
-    $('resetPreferencesBtn').onclick=()=>{if(confirm('Reset Aura Music preferences?')){auraSettings={...defaultAuraSettings};saveAuraSettings();applyAuraSettings();toast('Preferences restored','circle-check');}};
+    $('resetPreferencesBtn').onclick=async()=>{if(await confirmDialog({title:'Reset preferences?',message:'Restore Aura\'s settings to their default values.',confirmLabel:'Reset'})){auraSettings={...defaultAuraSettings};saveAuraSettings();applyAuraSettings();toast('Preferences restored','circle-check');}};
     applyAuraSettings();
 
 /* ===== 4695-4705 ===== */

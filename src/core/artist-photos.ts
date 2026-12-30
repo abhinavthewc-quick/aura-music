@@ -9,26 +9,55 @@ function nameKey(value: string): string {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-export function artistPhotoCandidates(name: string): string[] {
+/* Spellings that differ between a catalogue credit and the saved file. */
+const PHOTO_ALIASES: Record<string, string[]> = {
+  'sai-abhyankkar': ['sai-abhyankar'],
+  'a-r-rahman': ['ar-rahman', 'a-r-rahman'],
+};
+
+export function artistPhotoKeys(name: string): string[] {
   const key = nameKey(name);
   if (!key) return [];
-  /* Try the dashed form first, then the same name without dashes. */
-  const forms = [key, key.replace(/-/g, '')];
+  const forms = new Set<string>([key, key.replace(/-/g, '')]);
+  for (const alias of PHOTO_ALIASES[key] || []) forms.add(alias);
+  return [...forms];
+}
+
+export function artistPhotoCandidates(name: string): string[] {
   const urls: string[] = [];
-  for (const form of forms) for (const ext of PHOTO_EXT) urls.push(`${PHOTO_DIR}/${form}${ext}`);
+  for (const form of artistPhotoKeys(name)) for (const ext of PHOTO_EXT) urls.push(`${PHOTO_DIR}/${form}${ext}`);
   return urls;
+}
+
+/* Photos that ship with the app. Surfaces that render synchronously (the
+   Library artist grid, tiles and cards) use these immediately. */
+const KNOWN_PHOTOS: Record<string, string> = {
+  'a-r-rahman': `${PHOTO_DIR}/a-r-rahman.jpg`,
+  'jakes-bejoy': `${PHOTO_DIR}/jakes-bejoy.jpg`,
+  'anirudh-ravichander': `${PHOTO_DIR}/anirudh-ravichander.jpg`,
+  'm-g-sreekumar': `${PHOTO_DIR}/m-g-sreekumar.jpg`,
+  'sai-abhyankkar': `${PHOTO_DIR}/sai-abhyankar.jpg`,
+  'sai-abhyankar': `${PHOTO_DIR}/sai-abhyankar.jpg`,
+};
+
+export function knownArtistPhoto(name: string): string {
+  for (const form of artistPhotoKeys(name)) {
+    if (KNOWN_PHOTOS[form]) return KNOWN_PHOTOS[form];
+  }
+  return '';
 }
 
 const existsCache = new Map<string, boolean>();
 
 /* Non-blocking existence check. Uses a HEAD request and caches the result so
-   the same file is never checked twice. Falls back to an image load when HEAD
-   is unavailable (some static hosts reject it). */
+   the same file is never checked twice. A static host can answer 200 with an
+   HTML fallback for a missing file, so the content type must be an image. */
 export async function imageExists(url: string): Promise<boolean> {
   if (existsCache.has(url)) return existsCache.get(url) as boolean;
   try {
     const response = await fetch(url, { method: 'HEAD', cache: 'force-cache' });
-    const exists = response.ok;
+    const type = response.headers.get('content-type') || '';
+    const exists = response.ok && (!type || type.toLowerCase().startsWith('image/'));
     existsCache.set(url, exists);
     return exists;
   } catch {
@@ -42,6 +71,8 @@ export async function imageExists(url: string): Promise<boolean> {
 }
 
 export async function artistPhotoFor(name: string, current?: string): Promise<string> {
+  const known = knownArtistPhoto(name);
+  if (known) return known;
   for (const url of artistPhotoCandidates(name)) {
     if (await imageExists(url)) return url;
   }

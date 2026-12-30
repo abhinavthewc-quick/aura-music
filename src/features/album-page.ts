@@ -159,7 +159,7 @@ export function renderAlbumPage(root: HTMLElement, album: AlbumEntry, options: A
   const disabled = album.songs.some(trackAvailable) ? '' : 'disabled';
   const backLabel = options.backLabel || 'Back';
   root.innerHTML = `
-    <button type="button" class="artist-detail-back-btn" data-album-back>
+    <button type="button" class="app-back-btn artist-detail-back-btn" data-album-back>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg><span>${escapeHtml(backLabel)}</span>
     </button>
     <section class="album-hero" aria-labelledby="${prefix}Name">

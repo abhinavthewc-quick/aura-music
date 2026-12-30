@@ -12,6 +12,8 @@ export interface Playlist {
   id: string;
   title: string;
   description: string;
+  /* Custom cover chosen from the gallery or a song cover. */
+  cover?: string;
   createdAt: number;
   updatedAt: number;
   tracks: PlaylistTrackRef[];
@@ -84,7 +86,8 @@ export function normalizePlaylist(raw: unknown, songs: any[] = [], legacy = fals
     tracks.push(ref);
   }
   const createdAt = typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) && raw.createdAt >= 0 ? raw.createdAt : Date.now();
-  return {
+  const cover = safeArtwork(raw.cover);
+  const playlist: Playlist = {
     schemaVersion: 2,
     id: text(raw.id,'Playlist id',200,true),
     title: text(raw.title,'Playlist title',60,true),
@@ -93,6 +96,8 @@ export function normalizePlaylist(raw: unknown, songs: any[] = [], legacy = fals
     updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) && raw.updatedAt >= 0 ? raw.updatedAt : createdAt,
     tracks,
   };
+  if (cover) playlist.cover = cover;
+  return playlist;
 }
 
 export function parsePlaylistStore(raw: string | null, songs: any[] = []): ParsedPlaylistStore {
