@@ -290,7 +290,13 @@ Create/join errors appear in the visible `joinBanner`; room-view errors use its
 own banner. These are client-side failure boundaries, not evidence that deployed
 Workers, live authentication or multi-device synchronization were verified.
 
-### Audio cache boundary
+The browser media element requests startup/seek ranges from the revisioned audio
+proxy; the client does not fetch the full file to warm a track it may never play.
+Intent and next-track warming resolve metadata only, and are disabled on Save-Data
+and 2G links. This avoids speculative media bytes while preserving the browser's
+native buffering, decoding, seeking and media-session integration. The generated
+AAC/MP4 stream is a lossy convenience copy; the original source remains available
+as fallback and should be selected when source fidelity is required.
 
 The public archive proxy makes no OCI calls with absent/partial/invalid OCI env.
 All errors and logs are sanitized, byte ranges/HEAD remain meaningful, object

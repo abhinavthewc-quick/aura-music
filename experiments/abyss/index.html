@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071b25">
+  <meta name="description" content="A tiny field guide to the strange, beautiful world beneath the waves.">
+  <title>Below — A field guide to the deep</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="#top" aria-label="Below home"><span class="mark">◉</span> BELOW<span class="wordmark-dot">.</span></a>
+    <span class="top-note">AN ATLAS OF THE UNKNOWN</span>
+    <a class="top-link" href="#zones">EXPLORE <span>↘</span></a>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-noise" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="live-dot"></span> EARTH'S LAST FRONTIER</p>
+        <h1>There's a whole<br>world <em>below.</em></h1>
+        <p class="hero-description">We have mapped the surface of Mars in greater detail than the ocean floor. Come a little deeper.</p>
+        <a class="round-link" href="#zones">DIVE IN <span>↓</span></a>
+      </div>
+      <div class="hero-art" aria-label="Illustration of a glowing jellyfish in the deep ocean" role="img">
+        <div class="orb orb-one"></div><div class="orb orb-two"></div>
+        <div class="jelly jelly-back"><i></i><i></i><i></i><i></i></div>
+        <div class="jelly"><i></i><i></i><i></i><i></i><i></i></div>
+        <span class="art-coordinate">31° 14′ N<br>142° 08′ E</span>
+        <span class="art-caption">FIG. 01 — DEEP SEA DRIFTER</span>
+      </div>
+      <div class="hero-footer"><span>01 / THE DEEP</span><span>PRESSURE: 1 ATM</span><span>SCROLL TO DESCEND ↓</span></div>
+    </section>
+
+    <section class="intro section-wrap">
+      <p class="eyebrow dark-eyebrow">A PLANET WITHIN A PLANET</p>
+      <div class="intro-grid">
+        <h2>Darkness is<br>just another<br><em>kind of light.</em></h2>
+        <div class="intro-text"><p>More than 80% of our ocean remains unexplored. Down here, sunlight disappears, pressure becomes immense, and life finds ways to be extraordinary.</p><p>Take the descent. Meet the neighbourhoods of the deep.</p><span class="tiny-rule"></span><span class="mono-label">A JOURNEY THROUGH 6,000 METRES</span></div>
+      </div>
+    </section>
+
+    <section class="zones" id="zones">
+      <div class="zones-heading"><div><p class="eyebrow"><span class="live-dot"></span> THE DESCENT</p><h2>Six layers.<br><em>One strange ocean.</em></h2></div><p class="zones-side-note">Select a depth to see what<br>happens when the light fades.</p></div>
+      <div class="depth-layout">
+        <div class="depth-visual" id="depthVisual">
+          <div class="depth-sunlight"></div><div class="depth-beam"></div>
+          <div class="depth-creature">✳</div>
+          <span class="depth-marker">▼</span>
+          <span class="depth-reading" id="depthReading">000 M</span>
+          <span class="depth-caption">CURRENT DEPTH</span>
+        </div>
+        <div class="depth-list" role="listbox" aria-label="Ocean depth zones">
+          <button class="depth-item active" data-depth="0" role="option" aria-selected="true"><span class="depth-number">01</span><span class="depth-name">Sunlight zone</span><span class="depth-range">0–200 m</span><span class="depth-arrow">↗</span></button>
+          <button class="depth-item" data-depth="1" role="option" aria-selected="false"><span class="depth-number">02</span><span class="depth-name">Twilight zone</span><span class="depth-range">200–1,000 m</span><span class="depth-arrow">↗</span></button>
+          <button class="depth-item" data-depth="2" role="option" aria-selected="false"><span class="depth-number">03</span><span class="depth-name">Midnight zone</span><span class="depth-range">1,000–4,000 m</span><span class="depth-arrow">↗</span></button>
+          <button class="depth-item" data-depth="3" role="option" aria-selected="false"><span class="depth-number">04</span><span class="depth-name">Abyssal zone</span><span class="depth-range">4,000–6,000 m</span><span class="depth-arrow">↗</span></button>
+          <button class="depth-item" data-depth="4" role="option" aria-selected="false"><span class="depth-number">05</span><span class="depth-name">Hadal zone</span><span class="depth-range">6,000–11,000 m</span><span class="depth-arrow">↗</span></button>
+          <div class="zone-detail" aria-live="polite"><p class="eyebrow">WHAT LIVES HERE</p><h3 id="zoneTitle">A sunlit ocean</h3><p id="zoneDescription">Sunlight reaches this layer, allowing phytoplankton to photosynthesise. Most familiar ocean life lives here.</p><div class="zone-fact"><span>PRESSURE</span><strong id="zonePressure">1–20 atm</strong></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="fact-strip"><span class="eyebrow">A LITTLE PERSPECTIVE</span><p>At the deepest point in the ocean, the pressure is roughly <em>1,000 times</em> the pressure at sea level.</p><span class="fact-source">CHALLENGER DEEP · MARIANA TRENCH</span></section>
+  </main>
+
+  <footer><a class="wordmark" href="#top"><span class="mark">◉</span> BELOW<span class="wordmark-dot">.</span></a><span>MADE FOR THE CURIOUS.</span><a href="#top" class="back-top">BACK TO SURFACE ↑</a></footer>
+</body>
+</html>

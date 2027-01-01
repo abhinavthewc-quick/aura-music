@@ -31,6 +31,23 @@ and the boot no longer downloads audio: see [Second pass](#second-pass-what-the-
 
 ## What changed
 
+### Audio transport and byte efficiency
+
+Catalogue playback keeps the browser's native media pipeline. It supports byte-
+range startup and seeking without downloading the whole file first; a custom
+JavaScript buffer player would duplicate browser buffering/decoding and increase
+memory use. Intent and next-track warming now resolve cache metadata only rather
+than draining full tracks into browser or edge caches. This avoids spending data
+on tracks the listener may never play and reduces competition with active
+playback. Save-Data and 2G links skip warming.
+
+The AAC/MP4 stream is a lossy, normalized convenience encode, not a lossless
+replacement. The original remains available as fallback and should be used when
+source fidelity is required. True adaptive bitrate would require multiple
+independently encoded segment playlists; evaluate that separately with measured
+quality and startup trade-offs rather than silently substituting it for source
+quality.
+
 ### 1. The splash animation no longer blocks the app
 
 `src/ui/loader.ts` imported the Liquid Glass renderer statically. Because

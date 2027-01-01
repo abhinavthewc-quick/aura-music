@@ -19,12 +19,16 @@ export interface AudioVersionFile {
 }
 export type AudioVersions = Partial<Record<ProcessedAudioVersion, AudioVersionFile>>;
 export interface AudioStreamFile { path: string; revision?: string; duration?: number; loudness?: number; peak?: number }
+/** Segmented (HLS) encode: a content-addressed master playlist and its rungs. */
+export interface AudioHlsFile { path: string; revision?: string }
 export interface AudioVersionsIndex {
   v: 1;
   tracks: Record<string, AudioVersions>;
   /** Per-track streaming encode of the original (AAC in MP4). Present only for
    *  tracks the encoder has published; everything falls back to `hfPath`. */
   streams?: Record<string, AudioStreamFile>;
+  /** Segmented encodes for tracks the encoder has segmented. */
+  hls?: Record<string, AudioHlsFile>;
 }
 export const AUDIO_VERSION_PREFERENCE_KEY = 'auraAudioVersion_v1';
 
@@ -39,7 +43,7 @@ export function isAudioVersion(value: unknown): value is AudioVersion {
  * duplicate song.
  */
 export function isAudioVersionPath(path: string): boolean {
-  return /^(?:versions|stream)\//i.test(path);
+  return /^(?:versions|stream|stream-hls)\//i.test(path);
 }
 
 export function normalizeAudioVersions(value: unknown): AudioVersions {
@@ -94,6 +98,20 @@ export function normalizeStreamFile(value: unknown): AudioStreamFile | null {
   return result;
 }
 
+/** A published segmented encode. The directory carries the revision, so every
+ *  playlist and segment below it is immutable and cacheable for a year. */
+export function normalizeHlsFile(value: unknown): AudioHlsFile | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const file = value as any;
+  const path = file.path;
+  if (typeof path !== 'string' || path.length > 1024 ||
+    !/^stream-hls\/(?:[A-Za-z0-9_-]{11}|track-[a-f0-9]{20})\/[a-f0-9]{16}\/master\.m3u8$/.test(path) ||
+    /[\\\x00-\x1f\x7f]/.test(path)) return null;
+  const result: AudioHlsFile = {path};
+  if (typeof file.revision === 'string' && /^[a-f0-9]{16}$/.test(file.revision)) result.revision = file.revision;
+  return result;
+}
+
 export function parseAudioVersionsIndex(value: unknown): AudioVersionsIndex {
   const result: AudioVersionsIndex = {v: 1, tracks: {}};
   const data = value as any;
@@ -110,6 +128,15 @@ export function parseAudioVersionsIndex(value: unknown): AudioVersionsIndex {
       if (normalized) streams[ref] = normalized;
     }
     if (Object.keys(streams).length) result.streams = streams;
+  }
+  if (data.hls && typeof data.hls === 'object' && !Array.isArray(data.hls)) {
+    const hls: Record<string, AudioHlsFile> = {};
+    for (const [ref, file] of Object.entries(data.hls)) {
+      if (!/^video:[A-Za-z0-9_-]{11}$/.test(ref) && !/^id:hf:.+/.test(ref)) continue;
+      const normalized = normalizeHlsFile(file);
+      if (normalized) hls[ref] = normalized;
+    }
+    if (Object.keys(hls).length) result.hls = hls;
   }
   return result;
 }

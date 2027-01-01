@@ -120,8 +120,9 @@ for this endpoint). Results are cached in-memory and in the Worker Cache API for
 
 ### `library`
 
-Returns the bucket file list, uploaded video ids, bucket id and the parsed
-manifest.
+Returns the published library file list, uploaded video ids, bucket id and the
+parsed manifest. Derived audio (renditions, AAC streams, HLS), hidden/pruned
+tracks and duplicates are excluded so the manager matches the public catalogue.
 
 ```json
 {

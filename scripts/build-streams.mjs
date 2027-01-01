@@ -2,10 +2,11 @@
 /**
  * Publish streaming encodes for the whole library.
  *
- * For every track it writes three new objects into the archive bucket:
+ * For every track it writes new objects into the archive bucket:
  *
- *   stream/<key>.m4a            AAC 128k, faststart, -14 LUFS
- *   versions/<key>/bass.m4a     the same treatment for each rendition
+ *   stream/<key>.m4a                       AAC 128k, faststart, -14 LUFS
+ *   stream-hls/<key>/<rev>/master.m3u8    segmented HLS ladder (160k + 96k)
+ *   versions/<key>/bass.m4a               the same treatment for each rendition
  *   versions/<key>/bass-reverb.m4a
  *
  * and one index, `catalog/streams.json`, that tells the site where those bytes
@@ -16,6 +17,9 @@
  * Why this shape:
  *  - AAC/MP4 plays everywhere, including Safari, which refuses Ogg Opus.
  *  - `+faststart` puts the moov atom first, so playback does not need the tail.
+ *  - HLS serves only the segments a listener reaches, with a low rung for
+ *    Save-Data and constrained links; the master path carries its revision so
+ *    every playlist and segment under it is immutable and cacheable.
  *  - Renditions are gain-matched to their original at encode time, so the
  *    player never downloads the original just to measure it.
  *
@@ -36,6 +40,27 @@ export const TARGET_LUFS = -14;
 export const PEAK_CEILING = 0.891;
 export const BITRATE = '128k';
 export const RENDITIONS = ['bass', 'bass-reverb'];
+
+/* Segmented delivery.
+ *
+ * The progressive AAC file is one request for the whole track, so a listener
+ * pays for the tail whether or not they reach it. HLS splits the same audio
+ * into short fMP4 segments behind a playlist: the player fetches the init
+ * segment plus the next few seconds, and can drop the rungs it does not need.
+ *
+ * Two rungs, not five: audio has a small useful range, and every extra rung is
+ * another full copy of the library in the bucket. 160k is transparent enough
+ * for this catalogue's sources; 96k is the data-saver rung a constrained link
+ * or Save-Data picks.
+ *
+ * Six-second segments: long enough that playlist overhead stays negligible,
+ * short enough that a skip or a cold start only waits for one segment.
+ */
+export const HLS_SEGMENT_SECONDS = 6;
+export const HLS_VARIANTS = [
+  {name: 'v160', bitrate: '160k', bandwidth: 176_000},
+  {name: 'v96', bitrate: '96k', bandwidth: 112_000},
+];
 
 /** The registry's key for a track: the video id, or a stable path hash. */
 export function streamKey(ref, originalPath) {
@@ -75,9 +100,56 @@ export function encodeArgs(input, output, gainDb, limit) {
   ];
 }
 
-function run(command, args, {capture = false} = {}) {
+/** One rung of the segmented ladder: fMP4 segments plus their own playlist.
+ *  Run with the variant directory as cwd so the playlist references its child
+ *  files by name, never by a machine-local absolute path. */
+export function hlsArgs(input, variant, gainDb, limit) {
+  const filters = [`volume=${gainDb.toFixed(2)}dB`];
+  if (limit) filters.push(`alimiter=limit=${PEAK_CEILING}:level=false:attack=5:release=50`);
+  return [
+    '-hide_banner', '-nostdin', '-y', '-i', input,
+    '-map', '0:a:0', '-af', filters.join(','),
+    '-c:a', 'aac', '-b:a', variant.bitrate, '-ar', '44100', '-ac', '2',
+    '-f', 'hls',
+    '-hls_time', String(HLS_SEGMENT_SECONDS),
+    '-hls_playlist_type', 'vod',
+    '-hls_segment_type', 'fmp4',
+    '-hls_fmp4_init_filename', 'init.mp4',
+    '-hls_segment_filename', 'seg%03d.m4s',
+    '-hls_flags', 'independent_segments',
+    'index.m3u8',
+  ];
+}
+
+/** The master playlist: variant streams, best first.
+ *
+ * Written by hand rather than by ffmpeg so the rung order and the bandwidth
+ * figures are exactly what the segmented index advertises.
+ */
+export function masterPlaylist(variants = HLS_VARIANTS) {
+  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS'];
+  for (const variant of variants) {
+    lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${variant.bandwidth},CODECS="mp4a.40.2"`);
+    lines.push(`${variant.name}/index.m3u8`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** Content-addressed directory for one encode.
+ *
+ * The directory name is the revision: the same source and the same settings
+ * produce the same path, so every playlist and segment under it is immutable.
+ * That is what lets the edge cache, and the listener's browser, keep them for
+ * a year without ever serving stale audio after a re-encode.
+ */
+export function hlsRevision(sourceHash, variants = HLS_VARIANTS, targetLufs = TARGET_LUFS) {
+  const settings = JSON.stringify([targetLufs, variants.map((variant) => [variant.name, variant.bitrate])]);
+  return createHash('sha256').update(`${sourceHash}|${settings}`).digest('hex').slice(0, 16);
+}
+
+function run(command, args, {capture = false, cwd} = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {stdio: ['ignore', capture ? 'pipe' : 'ignore', 'pipe']});
+    const child = spawn(command, args, {cwd, stdio: ['ignore', capture ? 'pipe' : 'ignore', 'pipe']});
     let out = '';
     let err = '';
     child.stdout?.on('data', (chunk) => { out += chunk; });
@@ -234,6 +306,30 @@ async function encodeOne(track, workDir, outDir, {bucket, keep}) {
     stream.revision = `${streamHash}-${Math.floor(Date.now() / 1000)}`;
     entry.stream = stream;
     files[streamPath] = streamFile;
+
+    const sourceHash = await sha256(source);
+    const hlsRev = hlsRevision(sourceHash);
+    const hlsPath = `stream-hls/${key}/${hlsRev}`;
+    const hlsRoot = join(original, 'hls');
+    await mkdir(hlsRoot, {recursive: true});
+    const hlsFiles = [];
+    for (const variant of HLS_VARIANTS) {
+      const variantDir = join(hlsRoot, variant.name);
+      await mkdir(variantDir, {recursive: true});
+      await run('ffmpeg', hlsArgs(source, variant, gainDb, limit), {cwd: variantDir});
+      hlsFiles.push({path: `${hlsPath}/${variant.name}/init.mp4`, file: join(variantDir, 'init.mp4')});
+      const {out} = await run('find', [variantDir, '-type', 'f', '-name', 'seg*.m4s', '-print'], {capture: true});
+      for (const localPath of out.trim().split('\n').filter(Boolean)) {
+        hlsFiles.push({path: `${hlsPath}/${variant.name}/${localPath.split('/').pop()}`, file: localPath});
+      }
+      hlsFiles.push({path: `${hlsPath}/${variant.name}/index.m3u8`, file: join(variantDir, 'index.m3u8')});
+    }
+    const masterPath = `${hlsPath}/master.m3u8`;
+    const masterFile = join(hlsRoot, 'master.m3u8');
+    await writeFile(masterFile, masterPlaylist());
+    hlsFiles.push({path: masterPath, file: masterFile});
+    entry.hls = {path: masterPath, revision: hlsRev};
+    for (const asset of hlsFiles) files[asset.path] = asset.file;
 
     for (const mode of RENDITIONS) {
       const file = track.audioVersions?.[mode];

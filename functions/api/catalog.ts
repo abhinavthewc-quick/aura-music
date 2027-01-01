@@ -50,6 +50,7 @@ function compactTrack(track: any) {
     videoId: track.videoId,
     hfPath: track.hfPath,
     stream: track.stream,
+    hls: track.hls,
     img: track.img,
     size: track.size,
     audioVersions: track.audioVersions,

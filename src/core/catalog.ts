@@ -1,5 +1,5 @@
 import { artistMatchKey } from './artist-names';
-import { isAudioVersionPath, normalizeAudioVersions, normalizeStreamFile, parseAudioVersionsIndex } from './audio-versions';
+import { isAudioVersionPath, normalizeAudioVersions, normalizeHlsFile, normalizeStreamFile, parseAudioVersionsIndex } from './audio-versions';
 
 /* Dynamic catalog: lists tracks (audio + cover art) from the public
    Hugging Face storage bucket at runtime instead of hardcoding them.
@@ -374,10 +374,26 @@ export function getArtistMeta(artistName: string, artists = readArtistsCache()):
 /* Everything below is pure: no fetch, no storage. The same compiler runs in
    the browser and in the Pages Function that serves the edge-cached catalogue,
    so both paths can never disagree about titles, covers or versions. */
-export function compileCatalog(items: any[], manifest: Manifest, versionsData: unknown): any[] {
+interface CatalogSource {
+  id: string;
+  path: string;
+  size: number;
+  videoId: string;
+  title: string;
+  artist: string;
+  album: string;
+  year: string;
+  duration: number;
+  coverPath: string;
+}
+
+/* The single definition of "which bucket files are songs in the public
+   catalogue": drop derived audio (renditions, streams, HLS), hidden/pruned
+   tracks, and duplicates by song identity. Both the catalogue compiler and the
+   admin library listing use this so their counts cannot drift apart. */
+function selectCatalogSources(items: any[], manifest: Manifest): { seenPaths: Set<string>; sources: CatalogSource[] } {
   const meta: Record<string, ManifestEntry> =
     manifest?.tracks && typeof manifest.tracks === 'object' ? manifest.tracks : {};
-  const versions = parseAudioVersionsIndex(versionsData ?? null);
 
   const covers = new Map<string, string>(); // basename (lowercase, no ext) -> path
   const audios: { path: string; size: number }[] = [];
@@ -397,13 +413,71 @@ export function compileCatalog(items: any[], manifest: Manifest, versionsData: u
     }
   }
 
-  const tracks = audios.map((a) => {
+  const candidates = audios.map((a) => {
     const { title, artist } = parseTrackName(a.path);
     const cover = covers.get(a.path.split('/').pop().replace(/\.[^.]+$/, '').toLowerCase());
     const videoId = extractVideoId(a.path);
     const m = videoId ? meta[videoId] : undefined;
     const originalPath = a.path.replace(/^originals\//, '');
-    const ref = videoId ? `video:${videoId}` : `id:hf:${originalPath}`;
+    return {
+      id: 'hf:' + originalPath,
+      path: a.path,
+      size: a.size,
+      videoId,
+      title: (m?.t || title) || title,
+      artist: (m?.a && m.a.trim() ? m.a : artist) || artist,
+      album: m?.al || '',
+      year: m?.y || '',
+      duration: typeof m?.d === 'number' ? m.d : 0,
+      coverPath: cover || '',
+    };
+  });
+
+  /* A hand-uploaded "Artist - Song.mp3" has no video ID, so it keys differently
+     from the "… [id].opus" the download pipeline fetched for the same song and
+     both showed up. When the only difference is the missing ID, keep the
+     version with the ID — it carries manifest metadata, duration and year. */
+  const bySong = new Map<string, CatalogSource>();
+  for (const t of candidates) {
+    const k = String(t.title || '').toLowerCase().trim() + '|' + String(t.artist || '').toLowerCase().trim();
+    const prev = bySong.get(k);
+    if (!prev) {
+      bySong.set(k, t);
+      continue;
+    }
+    if (!prev.videoId && t.videoId) bySong.set(k, t);
+    else if (prev.id === t.id && t.path.startsWith('originals/')) bySong.set(k, t);
+  }
+  return {
+    seenPaths,
+    sources: [...bySong.values()].filter(
+      (t) => !isHiddenTrack(t.path || '', t.artist || '', t.title || '')
+    ),
+  };
+}
+
+/** Filter a raw bucket file listing to the public catalogue's songs plus their
+ *  non-audio assets (covers, manifest). Derived audio folders are attachments,
+ *  and hidden/duplicate tracks must not appear in admin's library counts. */
+export function filterCatalogFiles<T extends { path?: string }>(files: T[], manifest: Manifest): T[] {
+  const sources = selectCatalogSources(
+    files.map((file) => ({ ...(file || {}), type: 'file' })),
+    manifest,
+  ).sources;
+  const visibleAudio = new Set(sources.map((source) => source.path));
+  return files.filter((file) => {
+    const path = file?.path;
+    if (typeof path !== 'string' || isAudioVersionPath(path)) return false;
+    return !AUDIO_RE.test(path) || visibleAudio.has(path);
+  });
+}
+
+export function compileCatalog(items: any[], manifest: Manifest, versionsData?: unknown): any[] {
+  const versions = parseAudioVersionsIndex(versionsData ?? null);
+  const { seenPaths, sources } = selectCatalogSources(items, manifest);
+
+  return sources.map((a) => {
+    const ref = a.videoId ? `video:${a.videoId}` : `id:hf:${a.path.replace(/^originals\//, '')}`;
     const audioVersions = normalizeAudioVersions(versions.tracks[ref]);
     // Publish only files actually present in this listing. Upload audio before
     // its index so partial uploads cannot advertise unavailable choices.
@@ -418,44 +492,28 @@ export function compileCatalog(items: any[], manifest: Manifest, versionsData: u
     // track that refuses to play.
     const candidate = normalizeStreamFile(versions.streams?.[ref]);
     const stream = candidate && seenPaths.has(candidate.path) ? candidate : null;
+    const hlsCandidate = normalizeHlsFile(versions.hls?.[ref]);
+    const hls = hlsCandidate && seenPaths.has(hlsCandidate.path) ? hlsCandidate : undefined;
     return {
-      id: 'hf:' + originalPath,
-      title: (m?.t || title) || title,
-      artist: (m?.a && m.a.trim() ? m.a : artist) || artist,
-      album: m?.al || '',
-      year: m?.y || '',
-      duration: typeof m?.d === 'number' ? m.d : 0,
-      videoId,
+      id: a.id,
+      title: a.title,
+      artist: a.artist,
+      album: a.album,
+      year: a.year,
+      duration: a.duration,
+      videoId: a.videoId,
       url: getAudioStreamUrl(stream?.path || a.path, stream?.revision),
+      hls: hls || undefined,
       hfUrl: hfFileUrl(a.path),
       hfPath: a.path,
       stream: stream || undefined,
-      img: cover ? hfFileUrl(cover) : DEFAULT_COVER,
+      img: a.coverPath ? hfFileUrl(a.coverPath) : DEFAULT_COVER,
       favorite: false,
       isHf: true,
       size: a.size,
       audioVersions,
     };
   });
-
-  /* A hand-uploaded "Artist - Song.mp3" has no video ID, so it keys differently
-     from the "… [id].opus" the download pipeline fetched for the same song and
-     both showed up. When the only difference is the missing ID, keep the
-     version with the ID — it carries manifest metadata, duration and year. */
-  const bySong = new Map<string, any>();
-  for (const t of tracks) {
-    const k = String(t.title || '').toLowerCase().trim() + '|' + String(t.artist || '').toLowerCase().trim();
-    const prev = bySong.get(k);
-    if (!prev) {
-      bySong.set(k, t);
-      continue;
-    }
-    if (!prev.videoId && t.videoId) bySong.set(k, t);
-    else if (prev.id === t.id && t.hfPath.startsWith('originals/')) bySong.set(k, t);
-  }
-  return [...bySong.values()].filter(
-    (t) => !isHiddenTrack(t.hfPath || '', t.artist || '', t.title || '')
-  );
 }
 
 function rememberCatalog(tracks: any[]): void {
@@ -557,6 +615,7 @@ export function tracksFromCatalogResponse(data: unknown): any[] | null {
     if (!t || typeof t.id !== 'string' || typeof t.title !== 'string' || typeof t.img !== 'string') return null;
     const hfPath = typeof t.hfPath === 'string' ? t.hfPath : '';
     const stream = normalizeStreamFile(t.stream);
+    const hls = normalizeHlsFile(t.hls);
     const url = typeof t.url === 'string' && t.url
       ? t.url
       : stream ? getAudioStreamUrl(stream.path, stream.revision) : hfPath ? getAudioStreamUrl(hfPath) : '';
@@ -564,6 +623,7 @@ export function tracksFromCatalogResponse(data: unknown): any[] | null {
     out.push({
       ...t,
       stream: stream || undefined,
+      hls: hls || undefined,
       url,
       hfUrl: typeof t.hfUrl === 'string' && t.hfUrl ? t.hfUrl : hfPath ? hfFileUrl(hfPath) : '',
       favorite: false,
