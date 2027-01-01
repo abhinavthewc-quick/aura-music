@@ -11,7 +11,7 @@ import { resolveTrackId, stableTrackRef, trackAvailable } from '../core/track-id
 import { getAudioStreamUrl, hfFileUrl } from '../core/catalog';
 import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
 import { ParallelAudioDeck, type VersionLoudness, type VersionSources } from '../core/parallel-audio-deck';
-import { canHover, preloadTrack, warmAllowed, warmSong } from '../core/audio-prefetch';
+import { canHover, preloadTracks, warmAllowed, warmSong } from '../core/audio-prefetch';
 import { fetchLyricsForTrack, prefetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics, isInlineLyricsEnabled, setInlineLyricsEnabled, toggleInlineLyrics } from './lyrics';
 import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
 /* ===== 2955-2994 ===== */
@@ -322,12 +322,15 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       refreshInlineLyrics();
     }
 
+    /* Shown over the artwork for a moment after a double tap seeks 10 seconds. */
+    const ART_SEEK_FEEDBACK = '<div class="art-seek-feedback" id="artSeekFeedback" aria-hidden="true"><i class="fa-solid fa-forward-step"></i><span></span></div>';
+
     export function resetFullPlayerArtToImage(poster){
       const art=$('fullPlayerArt');
       if(!art) return;
       art.classList.remove('youtube-mode');
       delete art.dataset.ytView;
-      art.innerHTML=`<img id="fullImg" src="${escapeHtml(poster||'')}" alt="">`;
+      art.innerHTML=`<img id="fullImg" src="${escapeHtml(poster||'')}" alt="">${ART_SEEK_FEEDBACK}`;
       const toggle = $('ytViewToggle');
       if (toggle) toggle.hidden = true;
       $('fullPlayerOverlay')?.classList.remove('yt-video-view');
@@ -405,7 +408,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
 
       const art=$('fullPlayerArt');
       art.classList.add('youtube-mode');
-      art.innerHTML=`<img id="fullImg" class="yt-cover" src="${escapeHtml(auraYTPoster)}" alt="" decoding="async"><div id="auraYTFrameHost" class="yt-frame-host" style="width:100%;height:100%;background:#000"></div>`;
+      art.innerHTML=`<img id="fullImg" class="yt-cover" src="${escapeHtml(auraYTPoster)}" alt="" decoding="async"><div id="auraYTFrameHost" class="yt-frame-host" style="width:100%;height:100%;background:#000"></div>${ART_SEEK_FEEDBACK}`;
       const viewToggle = $('ytViewToggle');
       if (viewToggle) viewToggle.hidden = false;
       setYouTubeView(initialView);
@@ -1026,12 +1029,18 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       if (!ranges.length) return false;
       return audio.readyState === 4 || ranges.end(ranges.length - 1) - audio.currentTime >= 20;
     };
+    /* Load the next 10 songs of the queue into the browser cache while the
+       current track plays, so the next song starts without a wait. */
+    const PRELOAD_NEXT_COUNT = 10;
     const preloadNextTrack = () => {
       if (!spareCapacity()) return;
       const context = state.playbackContext;
-      const [nextId] = context ? upcomingContextIds(context, state.repeatMode, 1) : [];
-      const next = (nextId ? resolveTrackId(nextId, state.songs) : null) || state.songs[state.currentIndex + 1];
-      if (next) preloadTrack(next);
+      const upcoming = context
+        ? [...context.queue, ...upcomingContextIds(context, state.repeatMode, PRELOAD_NEXT_COUNT)]
+            .slice(0, PRELOAD_NEXT_COUNT)
+            .map((id) => resolveTrackId(id, state.songs))
+        : state.songs.slice(state.currentIndex + 1, state.currentIndex + 1 + PRELOAD_NEXT_COUNT);
+      preloadTracks(upcoming.filter((song) => song && !song.isWebResult && song !== state.activeTrack), PRELOAD_NEXT_COUNT);
     };
     let hoverWarm: number | undefined;
     const warmById = (id: string | number | null | undefined, mode: 'meta' | 'full') => {
@@ -1147,17 +1156,70 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
     };
 
     /* Tap the big artwork to play/pause — same handler as the play button so
-       both stay in sync and share the grow/shrink pulse. Swipes and drags are
-       ignored (only a short, still pointer press counts as a tap). */
+       both stay in sync and share the grow/shrink pulse. Double tap on the
+       right half seeks 10 seconds forward; double tap on the left half seeks
+       10 seconds back. Swipes and drags are ignored. */
     const artTap = $('fullPlayerArt');
     let artTapDownX = 0, artTapDownY = 0, artTapDownT = 0;
+    let artLastTapT = 0;
+    let artTapTimer = 0;
+    let seekFlashTimer = 0;
+    function showSeekFeedback(delta: number, position: number): void {
+      const flash = $('artSeekFeedback');
+      if (!flash) return;
+      const icon = flash.querySelector('i');
+      const label = flash.querySelector('span');
+      if (icon) icon.className = `fa-solid ${delta > 0 ? 'fa-forward-step' : 'fa-backward-step'}`;
+      if (label) label.textContent = `${delta > 0 ? '+' : '-'}10s · ${fmt(Math.max(0, position))}`;
+      flash.classList.add('show');
+      if (seekFlashTimer) window.clearTimeout(seekFlashTimer);
+      seekFlashTimer = window.setTimeout(() => flash.classList.remove('show'), 650);
+    }
+    function seekBy(seconds: number): boolean {
+      if (auraYTPlayer && auraYTPlayerReady) {
+        try {
+          const duration = Number(auraYTPlayer.getDuration()) || 0;
+          const wanted = Math.max(0, (Number(auraYTPlayer.getCurrentTime()) || 0) + seconds);
+          const target = duration > 0 ? Math.min(duration, wanted) : wanted;
+          auraYTPlayer.seekTo(target, true);
+          $('fullCurrentTime').textContent = fmt(target);
+          showSeekFeedback(seconds, target);
+          return true;
+        } catch { /* fall through to audio */ }
+      }
+      const audio = state.audio;
+      if (audio && isFinite(audio.duration) && audio.duration > 0) {
+        const target = Math.max(0, Math.min(audio.duration, audio.currentTime + seconds));
+        audio.currentTime = target;
+        $('fullCurrentTime').textContent = fmt(target);
+        showSeekFeedback(seconds, target);
+        return true;
+      }
+      return false;
+    }
     artTap.addEventListener('pointerdown', e => {
       artTapDownX = e.clientX; artTapDownY = e.clientY; artTapDownT = Date.now();
     });
     artTap.addEventListener('pointerup', e => {
       if(Math.abs(e.clientX - artTapDownX) > 12 || Math.abs(e.clientY - artTapDownY) > 12) return;
       if(Date.now() - artTapDownT > 600) return;
-      togglePlay();
+      const bounds = artTap.getBoundingClientRect();
+      const side = e.clientX < bounds.left + bounds.width / 2 ? -1 : 1;
+      const now = Date.now();
+      if (artLastTapT && now - artLastTapT < 320) {
+        artLastTapT = 0;
+        if (artTapTimer) { window.clearTimeout(artTapTimer); artTapTimer = 0; }
+        seekBy(side * 10);
+        return;
+      }
+      artLastTapT = now;
+      if (artTapTimer) window.clearTimeout(artTapTimer);
+      /* Wait a moment before play/pause so a double tap is not a pause + seek. */
+      artTapTimer = window.setTimeout(() => {
+        artTapTimer = 0;
+        artLastTapT = 0;
+        togglePlay();
+      }, 280);
     });
 
 

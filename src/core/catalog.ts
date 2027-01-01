@@ -424,6 +424,7 @@ export function compileCatalog(items: any[], manifest: Manifest, versionsData: u
       artist: (m?.a && m.a.trim() ? m.a : artist) || artist,
       album: m?.al || '',
       year: m?.y || '',
+      genre: m?.g || '',
       duration: typeof m?.d === 'number' ? m.d : 0,
       videoId,
       url: getAudioStreamUrl(stream?.path || a.path, stream?.revision),

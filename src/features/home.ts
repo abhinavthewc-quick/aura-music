@@ -5,7 +5,8 @@ import { escapeHtml } from './radio';
 import { DEFAULT_COVER, readFeaturedVideos } from '../core/catalog';
 import { TOP_LANGUAGE_VIDEOS, videoThumbUrl } from '../core/home-videos';
 import { artistPhotoFor } from '../core/artist-photos';
-import { $, state } from '../core/state';
+import { $, getPlayCount, state } from '../core/state';
+import { favoriteArtists, isFavoriteArtist, toggleFavoriteArtist } from '../core/favorite-artists';
 import { getArtistGroups, getFilmGroups, setLibView, songItemHTML } from './library';
 import { playTrackSequence } from './queue';
 import { goTab } from '../ui/nav';
@@ -50,6 +51,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
     export function renderQuickAccess(){
       if(typeof updateDesktopHeroStats==='function') updateDesktopHeroStats();
       renderQuickPicks();
+      renderFavoriteArtistPicks();
       renderHomeSmartPlaylists();
       void renderFeaturedArtistsShelf();
       renderHomeAlbums();
@@ -455,7 +457,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         </div>
       </div>
       ${songs.length
-        ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song)).join('')}</div>`
+        ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song, undefined, undefined, 'data-play-collection-song')).join('')}</div>`
         : `<p class="home-empty">${isFavorites ? 'No favorite songs yet. Tap the heart on a song to add it.' : 'No recently played songs yet.'}</p>`}`;
       view.querySelector('[data-home-collection-back]')?.addEventListener('click', () => {
         showDefaultHomeView();
@@ -470,12 +472,18 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         syncHomeChipPill(false);
       });
       view.querySelector('[data-home-collection-play]')?.addEventListener('click', () => {
-        if(songs.length) playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: title, startId: songs[0].id });
+        if(songs.length) playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: title, startId: songs[0].id, shuffle: false });
       });
       view.querySelector('[data-home-collection-shuffle]')?.addEventListener('click', () => {
         if(!songs.length) return;
         const first = songs[Math.floor(Math.random() * songs.length)];
         playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: title, startId: first.id, shuffle: true });
+      });
+      view.querySelectorAll<HTMLElement>('[data-play-collection-song]').forEach((button) => {
+        button.onclick = () => {
+          const song = songs.find((item: any) => String(item.id) === String(button.dataset.playCollectionSong)) || songs[0];
+          if(song) playTrackSequence(songs.map((item: any) => item.id), { source: 'library', label: title, startId: song.id, shuffle: false });
+        };
       });
     }
 
@@ -527,7 +535,7 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
           <p class="pl-hero-desc">${escapeHtml(smart.description)}</p>
         </div>
         ${songs.length
-          ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song)).join('')}</div>`
+          ? `<div class="song-list">${songs.map((song: any) => songItemHTML(song, undefined, undefined, 'data-play-smart-song')).join('')}</div>`
           : '<p class="home-empty">No songs match this playlist yet.</p>'}`;
       view.querySelector('[data-smart-back]')?.addEventListener('click', () => {
         showDefaultHomeView();
@@ -542,15 +550,21 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         syncHomeChipPill(false);
       });
       view.querySelector('[data-smart-play]')?.addEventListener('click', () => {
-        if(songs.length) playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: smart.title, startId: songs[0].id });
+        if(songs.length) playTrackSequence(songs.map((song: any) => song.id), { source: 'library', collectionId: smart.id, label: smart.title, startId: songs[0].id, shuffle: false });
       });
       view.querySelector('[data-smart-shuffle]')?.addEventListener('click', () => {
         if(!songs.length) return;
         const first = songs[Math.floor(Math.random() * songs.length)];
-        playTrackSequence(songs.map((song: any) => song.id), { source: 'library', label: smart.title, startId: first.id, shuffle: true });
+        playTrackSequence(songs.map((song: any) => song.id), { source: 'library', collectionId: smart.id, label: smart.title, startId: first.id, shuffle: true });
       });
       view.querySelector('[data-save-home-smart]')?.addEventListener('click', () => { void saveSmartPlaylist(smart.id); });
       view.querySelector('[data-smart-share]')?.addEventListener('click', () => shareSmartPlaylist(smart.id));
+      view.querySelectorAll<HTMLElement>('[data-play-smart-song]').forEach((button) => {
+        button.onclick = () => {
+          const song = songs.find((item: any) => String(item.id) === String(button.dataset.playSmartSong)) || songs[0];
+          if(song) playTrackSequence(songs.map((item: any) => item.id), { source: 'library', collectionId: smart.id, label: smart.title, startId: song.id, shuffle: false });
+        };
+      });
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
@@ -925,6 +939,60 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       `;
     }
 
+    /* Songs by the artist favorites the listener chose. The section stays
+       hidden while no artist is selected, so Home looks the same as before. */
+    let favoriteArtistsKey = '';
+    export function renderFavoriteArtistPicks() {
+      const section = $('homeFavoriteArtistsSection');
+      const rail = $('homeFavoriteArtistsRail');
+      if (!section || !rail) return;
+      const names = favoriteArtists();
+      if (!names.length) {
+        if (favoriteArtistsKey !== 'empty') {
+          favoriteArtistsKey = 'empty';
+          section.hidden = true;
+          rail.innerHTML = '';
+        }
+        return;
+      }
+      const matches = new Set(names.map(artistMatchKey));
+      const groups = getArtistGroups().filter((group) =>
+        matches.has(artistMatchKey(group.name)) || [...group.names.keys()].some((name) => matches.has(artistMatchKey(name))));
+      const seen = new Set<string>();
+      const songs: any[] = [];
+      for (const group of groups) {
+        for (const song of group.songs) {
+          if (!song || song.missing || song.isWebResult) continue;
+          const id = String(song.id);
+          if (seen.has(id)) continue;
+          seen.add(id);
+          songs.push(song);
+        }
+      }
+      if (!songs.length) {
+        favoriteArtistsKey = 'empty';
+        section.hidden = true;
+        rail.innerHTML = '';
+        return;
+      }
+      songs.sort((a, b) => getPlayCount(b) - getPlayCount(a) || (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+      const shown = songs.slice(0, 24);
+      const key = names.join('|') + '::' + shown.map((song) => song.id).join(',');
+      if (key === favoriteArtistsKey) return;
+      favoriteArtistsKey = key;
+      section.hidden = false;
+      const sub = $('homeFavoriteArtistsSub');
+      if (sub) sub.textContent = names.length === 1
+        ? `Songs by ${names[0]} from your library.`
+        : `Songs by your ${names.length} favorite artists from your library.`;
+      rail.innerHTML = shown.map((song) => `
+        <button type="button" class="album-card" data-play-song-id="${escapeHtml(String(song.id))}" title="${escapeHtml(song.title || '')}">
+          <div class="album-card-art"><img src="${escapeHtml(song.img || DEFAULT_COVER)}" alt="${escapeHtml(song.title || '')}" loading="lazy" decoding="async"><span class="album-card-play" aria-hidden="true"><i class="fa-solid fa-play"></i></span></div>
+          <div class="album-card-name">${escapeHtml(song.title || 'Untitled')}</div>
+          <div class="album-card-sub">${escapeHtml(song.artist || 'Unknown artist')}</div>
+        </button>`).join('');
+    }
+
     export async function renderArtistsFullGrid() {
       const grid = $('homeArtistsFullGrid');
       if (!grid) return;
@@ -934,16 +1002,21 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
         return;
       }
 
-      grid.innerHTML = artists.map(a => `
-        <button type="button" class="ytm-artist-card grid-card" data-open-artist="${escapeHtml(a.key)}" title="${escapeHtml(a.name)}">
-          <div class="ytm-artist-art-wrap">
-            <img class="ytm-artist-avatar" src="${escapeHtml(a.img)}" alt="${escapeHtml(a.name)}" loading="lazy" decoding="async">
-            <div class="ytm-artist-play-overlay"><i class="fa-solid fa-play"></i></div>
-          </div>
-          <div class="ytm-artist-name">${escapeHtml(a.name)}</div>
-          <div class="ytm-artist-sub">${a.count} song${a.count !== 1 ? 's' : ''}</div>
-        </button>
-      `).join('');
+      grid.innerHTML = artists.map(a => {
+        const favorite = isFavoriteArtist(a.name);
+        const label = `${favorite ? 'Remove' : 'Add'} ${a.name} ${favorite ? 'from' : 'to'} favorite artists`;
+        return `<div class="ytm-artist-tile">
+          <button type="button" class="ytm-artist-card grid-card" data-open-artist="${escapeHtml(a.key)}" title="${escapeHtml(a.name)}">
+            <div class="ytm-artist-art-wrap">
+              <img class="ytm-artist-avatar" src="${escapeHtml(a.img)}" alt="${escapeHtml(a.name)}" loading="lazy" decoding="async">
+              <div class="ytm-artist-play-overlay"><i class="fa-solid fa-play"></i></div>
+            </div>
+            <div class="ytm-artist-name">${escapeHtml(a.name)}</div>
+            <div class="ytm-artist-sub">${a.count} song${a.count !== 1 ? 's' : ''}</div>
+          </button>
+          <button type="button" class="artist-fav-btn${favorite ? ' active' : ''}" data-artist-fav="${escapeHtml(a.name)}" aria-pressed="${favorite}" aria-label="${label}" title="${favorite ? 'Remove from favorite artists' : 'Add to favorite artists'}"><i class="fa-${favorite ? 'solid' : 'regular'} fa-heart" aria-hidden="true"></i></button>
+        </div>`;
+      }).join('');
     }
 
     export function openHomeArtistsTab() {
@@ -1067,10 +1140,17 @@ import { findSmartPlaylist, getSmartPlaylists } from './smart-playlists';
       if (target.closest<HTMLElement>('[data-open-library-tracks]')) { openLibraryTracks(); return; }
       const searchTarget = target.closest<HTMLElement>('[data-open-search-category]');
       if (searchTarget) { (globalThis as any).goToSearchCategory?.(searchTarget.dataset.openSearchCategory || 'all'); return; }
+      const favoriteButton = target.closest<HTMLElement>('[data-artist-fav]');
+      if (favoriteButton) { toggleFavoriteArtist(favoriteButton.dataset.artistFav || ''); return; }
       const button = target.closest<HTMLElement>('[data-open-artist]');
       if (!button) return;
       const artist = (await getAllArtists()).find(entry => entry.key === button.dataset.openArtist);
       if (artist) void openArtistDetail(artist.name);
+    });
+
+    window.addEventListener('aura:favorite-artists-changed', () => {
+      favoriteArtistsKey = '';
+      renderFavoriteArtistPicks();
     });
 
     window.addEventListener('aura:library-changed', async () => {

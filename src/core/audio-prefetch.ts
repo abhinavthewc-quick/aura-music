@@ -27,16 +27,19 @@ type WarmMode = 'meta' | 'full';
 const WARM_WINDOW: Record<WarmMode, number> = { meta: 60_000, full: 120_000 };
 const warmAt = new Map<string, number>();
 const fetched = new Set<string>();
+/* Upcoming tracks waiting for their turn. Only one transfer runs at a time so
+   preloading never competes with the track that is playing. */
+const preloadQueued = new Map<string, { path: string; revision: string }>();
 let preloadJob: { url: string; abort: AbortController } | null = null;
 let prefetchEnabled = true;
+/** How many upcoming tracks are loaded into the browser cache ahead of time. */
+export const PRELOAD_AHEAD = 10;
+const MAX_QUEUED = 24;
 
 /** Rooms and tests can switch the whole warm path off without touching callers. */
 export function setAudioPrefetchEnabled(value: boolean): void {
   prefetchEnabled = value;
-  if (!value) {
-    preloadJob?.abort.abort();
-    preloadJob = null;
-  }
+  if (!value) cancelPreload();
 }
 
 /** True when this link can afford background bytes at all. */
@@ -121,11 +124,24 @@ export function preloadTrack(song: any): void {
   const path = song.stream?.path || song.hfPath;
   const revision = song.stream?.revision || audioRevision(path);
   const url = getAudioStreamUrl(path, revision);
-  if (fetched.has(url) || preloadJob?.url === url) return;
-  preloadJob?.abort.abort();
+  if (fetched.has(url) || preloadQueued.has(url) || preloadJob?.url === url) return;
   // No revision yet: the edge still needs warming, but a full client-side
   // fetch would only duplicate bytes the listener may never use.
   if (!revision) { warmPath(path, 'full'); return; }
+  preloadQueued.set(url, { path, revision });
+  while (preloadQueued.size > MAX_QUEUED) {
+    const oldest = preloadQueued.keys().next().value as string;
+    preloadQueued.delete(oldest);
+  }
+  pumpPreload();
+}
+
+function pumpPreload(): void {
+  if (preloadJob || !preloadQueued.size) return;
+  const entry = preloadQueued.entries().next().value as [string, { path: string; revision: string }];
+  const [url, meta] = entry;
+  preloadQueued.delete(url);
+  if (fetched.has(url)) { pumpPreload(); return; }
   const abort = new AbortController();
   preloadJob = { url, abort };
   const timeout = setTimeout(() => abort.abort(), 90_000);
@@ -133,7 +149,7 @@ export function preloadTrack(song: any): void {
     try {
       const response = await fetch(url, { signal: abort.signal, priority: 'low' } as RequestInit);
       if (!response.ok) return;
-      rememberAudioRevision(path, response.headers.get('x-aura-revision'));
+      rememberAudioRevision(meta.path, response.headers.get('x-aura-revision'));
       const reader = response.body?.getReader();
       // Drain without buffering the file in memory; the HTTP cache keeps it.
       while (reader) {
@@ -141,18 +157,40 @@ export function preloadTrack(song: any): void {
         if (done) break;
       }
       fetched.add(url);
-      if (fetched.size > 12) fetched.delete(fetched.values().next().value as string);
+      if (fetched.size > 60) fetched.delete(fetched.values().next().value as string);
     } catch { /* aborted, offline or evicted: the real request still works */ }
     finally {
       clearTimeout(timeout);
       if (preloadJob?.url === url) preloadJob = null;
+      pumpPreload();
     }
   })();
 }
 
+/** Load the next upcoming tracks into the browser cache. Tracks that left
+ *  the upcoming list are dropped so their bytes do not go to waste. */
+export function preloadTracks(songs: any[], limit = PRELOAD_AHEAD): void {
+  if (!prefetchEnabled || !Array.isArray(songs) || !songs.length) return;
+  const targets = songs.slice(0, limit);
+  const desired = new Set<string>();
+  for (const song of targets) {
+    if (!song?.hfPath || !song?.isHf || song.isYouTube || song.isLocal || song.missing) continue;
+    const path = song.stream?.path || song.hfPath;
+    const revision = song.stream?.revision || audioRevision(path);
+    if (!revision) { warmPath(path, 'full'); continue; }
+    desired.add(getAudioStreamUrl(path, revision));
+  }
+  for (const url of [...preloadQueued.keys()]) if (!desired.has(url)) preloadQueued.delete(url);
+  if (preloadJob && !desired.has(preloadJob.url)) {
+    preloadJob.abort.abort();
+    preloadJob = null;
+  }
+  for (const song of targets) preloadTrack(song);
+}
 
 /** Cancel an in-flight preload — the queue moved, so those bytes are wrong. */
 export function cancelPreload(): void {
+  preloadQueued.clear();
   preloadJob?.abort.abort();
   preloadJob = null;
 }

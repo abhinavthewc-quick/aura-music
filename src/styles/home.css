@@ -176,6 +176,13 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
 .see-all-row-text span { color: var(--text-sub); font-size: 12px; }
 .ytm-artist-card.grid-card { width: 100%; }
 .ytm-artist-card.grid-card .ytm-artist-art-wrap { width: 110px; height: 110px; max-width: 100%; }
+/* Artists grid: a favorite heart sits on the top-right edge of the photo. */
+.ytm-artist-tile { position: relative; display: flex; justify-content: center; width: 100%; min-width: 0; }
+.artist-fav-btn { position: absolute; z-index: 2; top: 2px; right: max(0px, calc(50% - 55px)); display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: rgba(0, 0, 0, .6); color: #fff; font-size: 13px; line-height: 1; cursor: pointer; transition: color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast); }
+.artist-fav-btn:hover, .artist-fav-btn:focus-visible, .artist-fav-btn.active { background: var(--surface-1); border-color: var(--accent); color: var(--accent); }
+/* Home rail for songs by the artist favorites the listener selected. */
+.home-fav-artists[hidden] { display: none; }
+.home-fav-artists-sub { margin: 4px 0 0; color: var(--text-sub); font-size: 13px; line-height: 1.4; }
 /* Desktop folds Quick picks into a 4 x 3 grid (4-4-4). */
 @media (min-width: 900px) { .ytm-quick-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 681px) and (max-width: 899px) { .ytm-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -200,6 +207,7 @@ body.light-theme .quick-tile:hover { background: rgba(0,0,0,.10); }
   .ytm-artist-card { flex-basis: 126px; }
   .ytm-artist-art-wrap { width: 116px; height: 116px; }
   .ytm-artists-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+  .artist-fav-btn { right: max(0px, calc(50% - 58px)); }
 }
 @media (max-width: 600px) {
   .ytm-section-head, .aura-picks-head { gap: 8px; }

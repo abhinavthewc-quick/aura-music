@@ -604,6 +604,16 @@ try {
           </div>
         </div>
 
+<section class="home-fav-artists" id="homeFavoriteArtistsSection" hidden aria-labelledby="homeFavoriteArtistsTitle">
+          <div class="ytm-section-head" style="margin-top:20px">
+            <div>
+              <h2 class="ytm-section-title" id="homeFavoriteArtistsTitle">From your favorite artists</h2>
+              <p class="home-fav-artists-sub" id="homeFavoriteArtistsSub"></p>
+            </div>
+          </div>
+          <div class="ytm-albums-rail" id="homeFavoriteArtistsRail"></div>
+        </section>
+
 <!-- Featured Artists Shelf (Always visible on home) -->
         <div class="ytm-section-head" style="margin-top:4px">
           <div>
@@ -1023,6 +1033,7 @@ try {
     <div class="full-player-stage" id="fullPlayerStage">
       <div class="full-player-art" id="fullPlayerArt">
         <img id="fullImg" src="" alt="" decoding="async">
+        <div class="art-seek-feedback" id="artSeekFeedback" aria-hidden="true"><i class="fa-solid fa-forward-step"></i><span></span></div>
       </div>
       <div class="inline-lyrics" id="inlineLyrics" hidden>
         <div class="inline-lyrics-source" id="inlineLyricsSource">Lyrics</div>

@@ -205,7 +205,7 @@ export function smartPlaylistsMarkup(smart: SmartPlaylist[]): string {
   if (!smart.length) return '';
   return `<section class="playlists-auto" aria-label="Made for you">
     <div class="playlists-auto-head">
-      <div class="smart-rail-title"><h3>Made for you</h3><p>Built from your library by mood and hits.</p></div>
+      <div class="smart-rail-title"><h3>Made for you</h3><p>Built from your library by mood, genre and hits.</p></div>
       <div class="ytm-head-actions">
         <button type="button" class="ytm-nav-chevron" data-rail-arrow="-1" data-rail-target="homeSmartRail" title="Previous mixes" aria-label="Previous mixes"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
         <button type="button" class="ytm-nav-chevron" data-rail-arrow="1" data-rail-target="homeSmartRail" title="More mixes" aria-label="More mixes"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
@@ -243,13 +243,16 @@ function renderSmartPlaylistPage(host: HTMLElement, smart: SmartPlaylist): void 
       </div>
     </div>
     <section class="pl-content-section"><div class="pl-section-head"><h3>Songs</h3><span>${songs.length}</span></div><div class="song-list">
-      ${songs.map((song) => songItemHTML(song)).join('')}
+      ${songs.map((song) => songItemHTML(song, undefined, undefined, 'data-play-smart-song')).join('')}
     </div></section>`;
   host.querySelector<HTMLElement>('[data-playlist-back]').onclick = () => goTab('tabPlaylists');
   host.querySelector<HTMLElement>('[data-play-smart]').onclick = () => playSmartPlaylist(smart.id,false);
   host.querySelector<HTMLElement>('[data-shuffle-smart]').onclick = () => playSmartPlaylist(smart.id,true);
   host.querySelector<HTMLElement>('[data-save-smart]').onclick = () => void saveSmartPlaylist(smart.id);
   host.querySelector<HTMLElement>('[data-share-smart]').onclick = () => shareSmartPlaylist(smart.id);
+  host.querySelectorAll<HTMLElement>('[data-play-smart-song]').forEach((button) => {
+    button.onclick = () => playSmartPlaylist(smart.id, false, button.dataset.playSmartSong);
+  });
 }
 export async function saveSmartPlaylist(id: string): Promise<void> {
   const smart = findSmartPlaylist(id);
@@ -271,11 +274,12 @@ export function shareSmartPlaylist(id: string): void {
   if (!smart || !smart.songs.length) return;
   void sharePlaylistFile(smartAsPlaylist(smart));
 }
-function playSmartPlaylist(id: string, shuffle: boolean): void {
+function playSmartPlaylist(id: string, shuffle: boolean, startId?: string | number): void {
   const smart = findSmartPlaylist(id);
   if (!smart || !smart.songs.length) return;
-  const first = shuffle ? smart.songs[Math.floor(Math.random() * smart.songs.length)] : smart.songs[0];
-  playTrackSequence(smart.songs.map((song) => song.id), {source:'library',label:smart.title,startId:first.id,shuffle});
+  const requested = startId === undefined ? null : smart.songs.find((song) => String(song.id) === String(startId));
+  const first = requested || (shuffle ? smart.songs[Math.floor(Math.random() * smart.songs.length)] : smart.songs[0]);
+  playTrackSequence(smart.songs.map((song) => song.id), {source:'library',collectionId:smart.id,label:smart.title,startId:first.id,shuffle});
 }
 
 export function renderPlaylistsPage(): void {
@@ -704,7 +708,27 @@ export function playPlaylist(id: string,requested: number | string = 0): void {
   if (!entries.length) { toast('No available tracks remain. Restore or relink a track before playing this playlist.', 'circle-info'); return; }
   const selected = typeof requested === 'string' ? entries.find((entry) => entry.ref.ref === requested) : entries.find((entry) => entry.position === requested) || entries[0];
   if (!selected) { toast('That track is no longer available.', 'circle-info'); return; }
-  playTrackSequence(entries.map((entry) => entry.song.id), {source:'playlist',collectionId:id,label:playlist.title,startId:selected.song.id});
+  playTrackSequence(entries.map((entry) => entry.song.id), {source:'playlist',collectionId:id,label:playlist.title,startId:selected.song.id,shuffle:false});
+}
+
+/* Used when a song is picked from the library: play the playlist that holds
+   it, shuffled from that song. Saved playlists win over auto playlists; among
+   auto playlists the most specific (shortest) match wins. */
+export function findPlaylistForSong(song: any): { ids: Array<string | number>; source: 'playlist' | 'library'; collectionId: string; label: string } | null {
+  if (!song) return null;
+  const ref = stableTrackRef(song);
+  const contains = (item: any) => item && (stableTrackRef(item) === ref || String(item.id) === String(song.id));
+  for (const playlist of loadPlaylists()) {
+    const entries = playlistEntries(playlist).filter((entry) => entry.song && trackAvailable(entry.song));
+    if (!entries.some((entry) => contains(entry.song))) continue;
+    return { ids: entries.map((entry) => entry.song.id), source: 'playlist', collectionId: playlist.id, label: playlist.title };
+  }
+  const matches = getSmartPlaylists()
+    .filter((smart) => smart.songs.some((item) => contains(item)))
+    .sort((a, b) => a.songs.length - b.songs.length);
+  const smart = matches[0];
+  if (!smart) return null;
+  return { ids: smart.songs.map((item) => item.id), source: 'library', collectionId: smart.id, label: smart.title };
 }
 export async function addTrackToPlaylist(id: string,trackIdOrLegacyIndex: string | number): Promise<void> {
   const song = typeof trackIdOrLegacyIndex === 'number' ? state.songs[trackIdOrLegacyIndex] : findSongById(trackIdOrLegacyIndex);

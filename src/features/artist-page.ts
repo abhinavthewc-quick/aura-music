@@ -1,5 +1,6 @@
 import { DEFAULT_COVER } from '../core/catalog';
 import { getArtistBiography, type ArtistBiography } from '../core/artist-biography';
+import { isFavoriteArtist, toggleFavoriteArtist } from '../core/favorite-artists';
 import { escapeHtml } from '../core/dom';
 import { state } from '../core/state';
 import { stableTrackRef, trackAvailable } from '../core/track-identity';
@@ -64,6 +65,7 @@ export function renderArtistPage(root: HTMLElement, artist: ArtistPageEntry, opt
   root.setAttribute('aria-label', `${artist.name}, artist`);
   const prefix = options.prefix;
   const disabled = artist.songs.some(trackAvailable) ? '' : 'disabled';
+  const favorite = isFavoriteArtist(artist.name);
   root.innerHTML = `
     <button type="button" class="app-back-btn artist-detail-back-btn" data-artist-back>
       <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 5l-7 7 7 7"/></svg><span>Back</span>
@@ -74,6 +76,8 @@ export function renderArtistPage(root: HTMLElement, artist: ArtistPageEntry, opt
         <div class="artist-hero-content">
           <h1 class="artist-hero-name" id="${prefix}Name" tabindex="-1">${escapeHtml(artist.name)}</h1>
           <p class="artist-hero-count">${artist.songs.length} song${artist.songs.length === 1 ? '' : 's'} in your music</p>
+          <button type="button" class="artist-action-pill artist-fav-pill${favorite ? ' active' : ''}" id="${prefix}FavBtn" data-artist-favorite="${escapeHtml(artist.name)}" aria-pressed="${favorite}"><i class="fa-${favorite ? 'solid' : 'regular'} fa-heart" aria-hidden="true"></i><span>${favorite ? 'Favorited' : 'Add as favorite'}</span></button>
+          <div class="artist-detail-fav-note">Favorite artists appear in the Home recommendations.</div>
           <div class="artist-bio" hidden>
             <div class="artist-bio-body" id="${prefix}Biography"><p class="artist-bio-text"></p><small class="artist-bio-credit" hidden></small></div>
             <button type="button" class="artist-bio-toggle" id="${prefix}BiographyToggle" data-artist-bio-toggle aria-expanded="false" aria-controls="${prefix}Biography" hidden>More</button>
@@ -96,6 +100,8 @@ export function renderArtistPage(root: HTMLElement, artist: ArtistPageEntry, opt
   root.onclick = (event) => {
     const target = event.target as Element;
     if (target.closest('[data-artist-back]')) return options.onBack();
+    const favoriteButton = target.closest<HTMLElement>('[data-artist-favorite]');
+    if (favoriteButton) { toggleFavoriteArtist(favoriteButton.dataset.artistFavorite || artist.name); return; }
     if (target.closest('[data-artist-bio-toggle]')) {
       const biography = root.querySelector<HTMLElement>('.artist-bio');
       const expanded = biography.classList.toggle('is-expanded');
@@ -120,8 +126,35 @@ export function renderArtistPage(root: HTMLElement, artist: ArtistPageEntry, opt
     if (biography && mountedPages.get(root) === mount && root.isConnected) setBiography(root, biography);
   });
   refreshArtistPagePlayback(root);
+  refreshFavoriteArtistControls(root);
   scheduleArtworkUpdate();
 }
+
+/* Keeps every favorite button in step after a toggle, on the artist profile
+   and on the Artists grid cards. */
+export function refreshFavoriteArtistControls(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLButtonElement>('[data-artist-favorite]').forEach((button) => {
+    const favorite = isFavoriteArtist(button.dataset.artistFavorite || '');
+    button.classList.toggle('active', favorite);
+    button.setAttribute('aria-pressed', String(favorite));
+    const label = button.querySelector('span');
+    if (label) label.textContent = favorite ? 'Favorited' : 'Add as favorite';
+    const icon = button.querySelector('i');
+    if (icon) icon.className = `fa-${favorite ? 'solid' : 'regular'} fa-heart`;
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-artist-fav]').forEach((button) => {
+    const name = button.dataset.artistFav || '';
+    const favorite = isFavoriteArtist(name);
+    button.classList.toggle('active', favorite);
+    button.setAttribute('aria-pressed', String(favorite));
+    button.setAttribute('aria-label', `${favorite ? 'Remove' : 'Add'} ${name} ${favorite ? 'from' : 'to'} favorite artists`);
+    button.title = favorite ? 'Remove from favorite artists' : 'Add to favorite artists';
+    const icon = button.querySelector('i');
+    if (icon) icon.className = `fa-${favorite ? 'solid' : 'regular'} fa-heart`;
+  });
+}
+
+window.addEventListener('aura:favorite-artists-changed', () => refreshFavoriteArtistControls());
 
 function setBiography(root: HTMLElement, biography: ArtistBiography): void {
   const wrapper = root.querySelector<HTMLElement>('.artist-bio');

@@ -46,6 +46,11 @@
 .artist-action-pill.play-pill svg { flex-basis: 16px; width: 16px; height: 16px; }
 .artist-action-pill.play-pill:hover:not(:disabled) { background: var(--artist-secondary); border-color: var(--artist-secondary); }
 .artist-action-pill.shuffle-pill:hover:not(:disabled) { background: var(--artist-selected); }
+/* Favorite artist toggle on the artist profile. */
+.artist-action-pill.artist-fav-pill { height: 40px; margin: 0 0 12px; padding: 0 16px; border-radius: var(--radius-pill); font-size: 14px; }
+.artist-action-pill.artist-fav-pill i { flex: 0 0 16px; width: 16px; font-size: 14px; text-align: center; }
+.artist-action-pill.artist-fav-pill.active { border-color: var(--artist-text); background: var(--artist-selected); }
+.artist-detail-fav-note { margin: -4px 0 14px; color: var(--artist-muted); font-size: 12px; line-height: 1.5; }
 .artist-songs-list { display: flex; flex-direction: column; gap: 0; width: 100%; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .artist-song-item { display: flex; align-items: center; min-width: 0; border-radius: 8px; }
 .artist-song-row { display: flex; align-items: center; flex: 1; gap: 14px; min-width: 0; min-height: 60px; margin: 0; padding: 8px 5px; border: 0; border-radius: 8px; background: transparent; color: var(--artist-text); text-align: left; transition: background-color var(--dur-fast); }
