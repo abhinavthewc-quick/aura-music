@@ -24,13 +24,13 @@ export interface StreamEntry {
 export interface StreamIndex {
   v: 1;
   updatedAt?: number;
-  tracks: Record<string, {stream?: StreamEntry; bass?: StreamEntry; 'bass-reverb'?: StreamEntry}>;
+  tracks: Record<string, {stream?: StreamEntry; hls?: StreamEntry; bass?: StreamEntry; 'bass-reverb'?: StreamEntry}>;
 }
 
 export const STREAM_INDEX_PATH = 'catalog/streams.json';
 const INDEX_TTL_MS = 60_000;
 const REF_RE = /^video:[A-Za-z0-9_-]{11}$|^id:hf:.+/;
-const PATH_RE = /^(?:stream\/(?:[A-Za-z0-9_-]{11}|track-[a-f0-9]{20})\.m4a|versions\/(?:[A-Za-z0-9_-]{11}|track-[a-f0-9]{20})\/(?:bass|bass-reverb)\.(?:m4a|mp3))$/;
+const PATH_RE = /^(?:stream\/(?:[A-Za-z0-9_-]{11}|track-[a-f0-9]{20})\.m4a|stream-hls\/(?:[A-Za-z0-9_-]{11}|track-[a-f0-9]{20})\/[a-f0-9]{16}\/master\.m3u8|versions\/(?:[A-Za-z0-9_-]{11}|track-[a-f0-9]{20})\/(?:bass|bass-reverb)\.(?:m4a|mp3))$/;
 
 let cache: {bucket: string; at: number; index: StreamIndex | null} | undefined;
 
@@ -62,7 +62,7 @@ export async function publishedRevision(bucket: string, path: string): Promise<s
   const index = await readStreamIndex(bucket);
   if (!index) return '';
   for (const files of Object.values(index.tracks)) {
-    for (const mode of ['stream', 'bass', 'bass-reverb'] as const) {
+    for (const mode of ['stream', 'hls', 'bass', 'bass-reverb'] as const) {
       const file = files[mode];
       if (file && file.path === path && file.revision) return file.revision;
     }
@@ -77,11 +77,13 @@ export function parseStreamIndex(value: unknown): StreamIndex | null {
   for (const [ref, files] of Object.entries(data.tracks)) {
     if (!REF_RE.test(ref) || !files || typeof files !== 'object') continue;
     const target: StreamIndex['tracks'][string] = {};
-    for (const mode of ['stream', 'bass', 'bass-reverb'] as const) {
+    for (const mode of ['stream', 'hls', 'bass', 'bass-reverb'] as const) {
       const parsed = entry((files as any)[mode]);
-      if (parsed && (mode === 'stream' ? parsed.path.startsWith('stream/') : parsed.path.includes(`/${mode}.`))) {
-        target[mode] = parsed;
-      }
+      if (parsed && (
+        (mode === 'stream' && parsed.path.startsWith('stream/')) ||
+        (mode === 'hls' && parsed.path.startsWith('stream-hls/') && parsed.path.endsWith('/master.m3u8')) ||
+        (mode !== 'stream' && mode !== 'hls' && parsed.path.includes(`/${mode}.`))
+      )) target[mode] = parsed;
     }
     if (Object.keys(target).length) tracks[ref] = target;
   }
@@ -121,13 +123,16 @@ export async function readStreamIndex(bucket: string): Promise<StreamIndex | nul
  */
 export function mergeVersions<T extends {v: 1; tracks: Record<string, any>}>(
   base: T, overlay: StreamIndex | null,
-): T & {streams?: Record<string, StreamEntry>} {
+): T & {streams?: Record<string, StreamEntry>; hls?: Record<string, StreamEntry>} {
   if (!overlay) return base;
   const tracks: Record<string, any> = {...base.tracks};
   const streams: Record<string, StreamEntry> = {};
+  const hls: Record<string, StreamEntry> = {};
   for (const [ref, files] of Object.entries(overlay.tracks)) {
     const stream = files.stream;
     if (stream) streams[ref] = stream;
+    const segmented = files.hls;
+    if (segmented) hls[ref] = segmented;
     const current = tracks[ref];
     if (!current || typeof current !== 'object') continue;
     const next = {...current};
@@ -151,5 +156,6 @@ export function mergeVersions<T extends {v: 1; tracks: Record<string, any>}>(
     ...base,
     tracks,
     ...(Object.keys(streams).length ? {streams} : {}),
-  } as T & {streams?: Record<string, StreamEntry>};
+    ...(Object.keys(hls).length ? {hls} : {}),
+  } as T & {streams?: Record<string, StreamEntry>; hls?: Record<string, StreamEntry>};
 }

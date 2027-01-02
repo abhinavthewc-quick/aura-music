@@ -8,7 +8,7 @@
 import { sealBox, fromBase64, toBase64 } from '../../lib/sealedBox.js';
 import { trackRef, type VersionDatabase } from '../lib/version-registry';
 import { audioAdmin } from '../lib/audio-processing-admin';
-import { MAX_TREE_PAGES } from '../../src/core/catalog';
+import { filterCatalogFiles, MAX_TREE_PAGES, type Manifest } from '../../src/core/catalog';
 
 const REPO = 'abhinavthewc-quick/aura-music';
 const WORKFLOW_FILE = 'upload-music.yml';
@@ -1195,9 +1195,13 @@ export const onRequestPost = async ({ request, env, ctx }: {
       }
 
       case 'library': {
-        // Renditions are source attachments, not songs in the library manager.
-        const files = (await bucketTree()).filter((file) => !/^versions\//i.test(file.path));
+        // Match the public catalogue: derived audio (renditions, streams, HLS)
+        // are attachments, and hidden/duplicate tracks are not library songs.
         const m = await hfManifest(env);
+        const files = filterCatalogFiles(await bucketTree(), {
+          tracks: m.tracks,
+          artists: m.artists,
+        } as Manifest);
         return json({
           files,
           videoIds: [...uploadedVideoIds(files)],

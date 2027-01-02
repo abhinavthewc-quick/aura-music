@@ -30,7 +30,7 @@ function serveAudio(route: Route) {
 const warmed = (requests: string[], mode: string, path: string) =>
   requests.some(url => url.includes(`warm=${mode}`) && url.includes(encodeURIComponent(path)));
 
-test('pointer-down on a play target warms the stream before the click lands', async ({ page }) => {
+test('pointer-down on a play target warms stream metadata before the click lands', async ({ page }) => {
   await seedAura(page);
   const requests: string[] = [];
   await page.context().route('**/api/audio?*', (route) => {
@@ -55,14 +55,14 @@ test('pointer-down on a play target warms the stream before the click lands', as
     target.remove();
   });
 
-  await expect.poll(() => warmed(requests, 'full', 'originals/1.opus')).toBe(true);
-  // The fill happens at the edge, never in the listener's browser: the tap
-  // transfers a 204, not the track.
-  const warm = requests.find(url => url.includes('warm=full') && url.includes(encodeURIComponent('originals/1.opus')));
+  await expect.poll(() => warmed(requests, 'meta', 'originals/1.opus')).toBe(true);
+  // Only a small metadata warm-up occurs here; the media element requests audio
+  // ranges after selection rather than draining a possibly-unplayed track.
+  const warm = requests.find(url => url.includes('warm=meta') && url.includes(encodeURIComponent('originals/1.opus')));
   expect(warm).toContain('cache=2');
 });
 
-test('the next track in playback order is warmed once the current one plays', async ({ page }) => {
+test('the next track in playback order gets metadata warmed once the current one plays', async ({ page }) => {
   await seedAura(page);
   const requests: string[] = [];
   await page.context().route('**/api/audio?*', (route) => {
@@ -83,7 +83,7 @@ test('the next track in playback order is warmed once the current one plays', as
 
   // Playlist p1 is [gamma, alpha]: gamma starts, so alpha is what a skip will
   // start — not simply the next row of the library.
-  await expect.poll(() => warmed(requests, 'full', 'originals/1.opus')).toBe(true);
+  await expect.poll(() => warmed(requests, 'meta', 'originals/1.opus')).toBe(true);
   const played = await page.evaluate(() => (globalThis as any).state.activeTrack?.hfPath);
   expect(played).toBe('originals/3.opus');
 });

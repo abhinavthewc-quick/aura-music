@@ -1,3 +1,4 @@
+import type HlsType from 'hls.js';
 import { auraMasterCtx, effectCtx, ensureMusicOutput } from './ambience';
 import { fmt, toast } from '../core/dom';
 import { addToRecent, renderSongs, updateLibCount, updateLibNowPlaying } from './library';
@@ -9,7 +10,7 @@ import { $, persistLikedHistory, savedLikeMap, state } from '../core/state';
 import { createPlaybackContext, upcomingContextIds } from '../core/playback-context';
 import { resolveTrackId, stableTrackRef, trackAvailable } from '../core/track-identity';
 import { getAudioStreamUrl, hfFileUrl } from '../core/catalog';
-import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
+import { AUDIO_VERSION_LABELS, AUDIO_VERSION_PREFERENCE_KEY, isAudioVersion, normalizeAudioVersions, normalizeHlsFile, resolveAudioVersion, type AudioVersion } from '../core/audio-versions';
 import { ParallelAudioDeck, type VersionLoudness, type VersionSources } from '../core/parallel-audio-deck';
 import { canHover, preloadTracks, warmAllowed, warmSong } from '../core/audio-prefetch';
 import { fetchLyricsForTrack, prefetchLyricsForTrack, renderLyrics, updateLyricsProgress, prepareLyricsForNewSong, getTrackKey, lyricsCache, startLyricsSyncLoop, refreshInlineLyrics, isInlineLyricsEnabled, setInlineLyricsEnabled, toggleInlineLyrics } from './lyrics';
@@ -216,6 +217,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
     export function stopPersonalPlaybackForRadio(): void {
       pausePlayback();
       parallelDeck.dispose();
+      stopHlsPlayback();
       state.activeAudioVersion = 'original';
       audioLoadGeneration += 1;
       clearPendingAudioMetadata();
@@ -238,7 +240,15 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
         try { auraYTPlayer.playVideo(); } catch { state.isPlaying = false; updatePlayState(); }
         return;
       }
-      if (!state.audio.getAttribute('src')) {
+      if ((hlsStarting || hlsPlayer) && state.audio.readyState < 1) {
+        const generation = hlsGeneration;
+        state.audio.addEventListener('loadedmetadata', () => {
+          if (generation === hlsGeneration && playbackIntent) resumePlayback();
+        }, {once: true});
+        updatePlayState();
+        return;
+      }
+      if (!state.audio.getAttribute('src') && !hlsPlayer && !hlsStarting) {
         const preserve = !!state.activeTrack && state.playbackContext?.currentId === stableTrackRef(state.activeTrack);
         playSong(state.currentIndex >= 0 ? state.currentIndex : 0,false,preserve);
         return;
@@ -358,6 +368,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       lastPlayRequestAt = Date.now();
       if (!selectedSong) playRequestSequence += 1;
       stopRadio();
+      stopHlsPlayback();
       parallelDeck.dispose();
       clearPendingAudioMetadata();
       audioVersionMessage = '';
@@ -588,6 +599,84 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
     let audioLoadGeneration = 0;
     let pendingAudioMetadata: (() => void) | null = null;
     let audioVersionMessage = '';
+    let hlsPlayer: HlsType | null = null;
+    let hlsGeneration = 0;
+    let hlsStarting = false;
+    const dataSaver = () => (navigator as any).connection?.saveData === true;
+    function stopHlsPlayback(): void {
+      hlsGeneration++;
+      hlsStarting = false;
+      hlsPlayer?.destroy();
+      hlsPlayer = null;
+    }
+    function startHlsPlayback(song: any, version: AudioVersion, position = 0, resumeWhenReady = false): boolean {
+      const file = version === 'original' ? normalizeHlsFile(song?.hls) : null;
+      if (!file?.path) return false;
+      const generation = ++hlsGeneration;
+      hlsPlayer?.destroy();
+      hlsPlayer = null;
+      const url = `/api/audio?hls=1&path=${encodeURIComponent(file.path)}`;
+      const audio = state.audio;
+      const restore = Math.max(0, Number(position) || 0);
+      const setPosition = () => {
+        if (generation !== hlsGeneration || !Number.isFinite(audio.duration)) return;
+        if (restore) {
+          try { audio.currentTime = Math.min(restore, Math.max(0, audio.duration - .05)); } catch { /* segment metadata not ready */ }
+        }
+        if (resumeWhenReady && playbackIntent) resumePlayback();
+        updateMainMediaSession();
+      };
+      const fallBack = () => {
+        stopHlsPlayback();
+        loadAudioVersionSource(song, 'original', restore, resumeWhenReady || playbackIntent, false);
+      };
+      audio.onerror = () => {
+        if (generation !== hlsGeneration) return;
+        fallBack();
+      };
+      audio.addEventListener('loadedmetadata', setPosition, {once: true});
+      if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+        audio.src = url;
+        audio.load();
+        if (playbackIntent) void audio.play().catch(() => {});
+        return true;
+      }
+      // Hls.js is loaded on demand: a listener whose tracks have no segmented
+      // encode (or a browser with native HLS) never downloads the library.
+      hlsStarting = true;
+      try { audio.removeAttribute('src'); audio.load(); } catch { /* reset only */ }
+      void import('hls.js').then(({default: Hls}) => {
+        if (generation !== hlsGeneration) return;
+        if (!Hls.isSupported()) { fallBack(); return; }
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          backBufferLength: 24,
+          maxBufferLength: 24,
+          maxMaxBufferLength: 36,
+          capLevelToPlayerSize: false,
+          startLevel: -1,
+          abrEwmaDefaultEstimate: dataSaver() ? 120_000 : 600_000,
+        });
+        hlsPlayer = hls;
+        hlsStarting = false;
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (generation !== hlsGeneration || !data.fatal) return;
+          fallBack();
+        });
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (generation !== hlsGeneration) return;
+          if (dataSaver()) hls.currentLevel = Math.max(0, hls.levels.length - 1);
+          if (restore) hls.startLoad(restore);
+        });
+        hls.loadSource(url);
+        hls.attachMedia(audio);
+        if (playbackIntent) void audio.play().catch(() => {});
+      }).catch(() => {
+        if (generation === hlsGeneration) fallBack();
+      });
+      return true;
+    }
     const parallelDeck = new ParallelAudioDeck(state.audio, ensureMusicOutput, (version, message) => {
       state.activeAudioVersion = version;
       audioVersionMessage = message;
@@ -606,7 +695,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       parallelDeck.load(sources, resolveAudioVersion(song, state.preferredAudioVersion), loudness);
     }
     window.addEventListener('aura:room-mode-changed', () => {
-      if (roomModeActive()) { parallelDeck.dispose(); state.activeAudioVersion = 'original'; }
+      if (roomModeActive()) { parallelDeck.dispose(); stopHlsPlayback(); state.activeAudioVersion = 'original'; }
       refreshAudioVersionControls();
     });
 
@@ -663,8 +752,10 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
 
     /** Changing a source does not select a song, mutate its identity or record
      * another listen. All retries share the same personal transport intent. */
-    function loadAudioVersionSource(song: any, version: AudioVersion, position?: number, resumeWhenReady = false): void {
+    function loadAudioVersionSource(song: any, version: AudioVersion, position?: number, resumeWhenReady = false, allowHls = true): void {
       const file = version === 'original' ? null : normalizeAudioVersions(song.audioVersions)[version];
+      if (version === 'original' && allowHls && startHlsPlayback(song, version, position, resumeWhenReady)) return;
+      stopHlsPlayback();
       const sources: Array<{url: string; version: AudioVersion}> = [];
       if (file) sources.push(
         {url: getAudioStreamUrl(file.path, file.revision), version}, {url: hfFileUrl(file.path), version},
@@ -1043,15 +1134,15 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       preloadTracks(upcoming.filter((song) => song && !song.isWebResult && song !== state.activeTrack), PRELOAD_NEXT_COUNT);
     };
     let hoverWarm: number | undefined;
-    const warmById = (id: string | number | null | undefined, mode: 'meta' | 'full') => {
+    const warmById = (id: string | number | null | undefined) => {
       const song = id === null || id === undefined ? null : state.songs.find(track => String(track.id) === String(id));
-      if (song) warmSong(song, mode);
+      if (song) warmSong(song);
     };
     const clearHoverWarm = () => { if (hoverWarm !== undefined) { window.clearTimeout(hoverWarm); hoverWarm = undefined; } };
     document.addEventListener('pointerdown', (event) => {
       const target = event.target as HTMLElement | null;
       const play = target?.closest?.('[data-play-song-id]') as HTMLElement | null;
-      if (play) warmById(play.dataset.playSongId, 'full');
+      if (play) warmById(play.dataset.playSongId);
     }, {capture: true, passive: true});
     document.addEventListener('pointerover', (event) => {
       if (!canHover()) return;
@@ -1059,13 +1150,13 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       const play = target?.closest?.('[data-play-song-id]') as HTMLElement | null;
       if (!play || play.contains(event.relatedTarget as Node)) return;
       clearHoverWarm();
-      hoverWarm = window.setTimeout(() => warmById(play.dataset.playSongId, 'full'), 120);
+      hoverWarm = window.setTimeout(() => warmById(play.dataset.playSongId), 120);
     }, {capture: true, passive: true});
     document.addEventListener('pointerout', () => clearHoverWarm(), {capture: true, passive: true});
     document.addEventListener('focusin', (event) => {
       const target = event.target as HTMLElement | null;
       const play = target?.closest?.('[data-play-song-id]') as HTMLElement | null;
-      if (play) warmById(play.dataset.playSongId, 'meta');
+      if (play) warmById(play.dataset.playSongId);
     }, true);
 
     /* ---- Lead warm ----
@@ -1084,7 +1175,7 @@ import { sleepTimerShouldStopAfterTrack } from './sleep-timer';
       leadWarmed = key;
       // Server-side only: the bytes land in the edge cache, not on the
       // listener's meter, so an idle page costs them nothing.
-      warmSong(lead, 'full');
+      warmSong(lead);
     };
     const scheduleLeadWarm = () => {
       if (leadWarmPending) return;

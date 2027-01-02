@@ -514,9 +514,85 @@ async function warmAudio(context: AudioContext, args: {
   }
 }
 
+const HLS_PATH_RE = /^stream-hls\/(?:[A-Za-z0-9_-]{11}|track-[a-f0-9]{20})\/[a-f0-9]{16}\/(?:master\.m3u8|v(?:96|160)\/(?:index\.m3u8|init\.mp4|seg\d{3,}\.m4s))$/;
+const HLS_CACHE_TTL_SECONDS = 31_536_000;
+
+function hlsContentType(path: string): string {
+  if (path.endsWith('.m3u8')) return 'application/vnd.apple.mpegurl';
+  if (path.endsWith('.m4s') || path.endsWith('.mp4')) return 'audio/mp4';
+  return 'application/octet-stream';
+}
+
+/** Serve one validated immutable HLS playlist or segment from the archive.
+ *
+ * Master and media playlists are rewritten to same-origin function URLs so
+ * every child request inherits this route's validation, cache headers and CORS.
+ * Segments are immutable because the path includes the encode revision.
+ */
+async function handleHlsAsset(context: AudioContext, head: boolean): Promise<Response> {
+  const {request, env} = context;
+  const path = validateTrackPath(new URL(request.url));
+  if (!path || !HLS_PATH_RE.test(path)) return errorResponse('Invalid segmented audio path', 400, head);
+  const cache = (globalThis as {caches?: {default?: Cache}}).caches?.default;
+  const cacheKey = new URL(request.url);
+  cacheKey.search = `?hls=1&path=${encodeURIComponent(path)}`;
+  const key = new Request(cacheKey, {method: 'GET'});
+  if (!head && cache) {
+    const hit = await cache.match(key);
+    if (hit) return new Response(hit.body, {status: hit.status, headers: corsHeaders(Object.fromEntries(hit.headers))});
+  }
+  let response: Response;
+  try {
+    const bucket = env.HF_BUCKET_ID?.trim() || HF_BUCKET_DEFAULT;
+    response = await fetch(`https://huggingface.co/buckets/${bucket}/resolve/${encodeS3ObjectKey(path)}`, {
+      method: head ? 'HEAD' : 'GET',
+      headers: { 'Accept-Encoding': 'identity' },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return errorResponse('Segmented audio storage unreachable', 502, head);
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    return errorResponse(response.status === 404 ? 'Segment not found' : 'Segmented audio storage failed', response.status === 404 ? 404 : 502, head);
+  }
+  const headers = corsHeaders({
+    'Content-Type': hlsContentType(path),
+    'Cache-Control': `public, max-age=${HLS_CACHE_TTL_SECONDS}, immutable`,
+    'Accept-Ranges': 'bytes',
+  });
+  if (path.endsWith('.m3u8') && !head) {
+    let body = await response.text();
+    body = body.replace(/URI="([^"]+)"/g, (_match, child: string) => {
+      const childPath = `${path.slice(0, path.lastIndexOf('/') + 1)}${child}`;
+      return `URI="/api/audio?hls=1&path=${encodeURIComponent(childPath)}"`;
+    });
+    body = body.replace(/(^|\n)(?!#)([^\r\n]+)(?=\r?\n|$)/g, (_match, prefix: string, child: string) => {
+      const childPath = `${path.slice(0, path.lastIndexOf('/') + 1)}${child}`;
+      return `${prefix}/api/audio?hls=1&path=${encodeURIComponent(childPath)}`;
+    });
+    headers.set('Content-Length', String(new TextEncoder().encode(body).byteLength));
+    const result = new Response(body, {headers});
+    if (cache) {
+      const store = cache.put(key, result.clone()).catch(() => {});
+      if (context.waitUntil) context.waitUntil(store); else await store;
+    }
+    return result;
+  }
+  const length = response.headers.get('content-length');
+  if (length) headers.set('Content-Length', length);
+  const result = new Response(head ? null : response.body, {status: response.status, headers});
+  if (!head && cache && response.status === 200) {
+    const store = cache.put(key, result.clone()).catch(() => {});
+    if (context.waitUntil) context.waitUntil(store);
+  }
+  return result;
+}
+
 async function handleAudio(context: AudioContext, head: boolean): Promise<Response> {
   const { request, env } = context;
   const url = new URL(request.url);
+  if (url.searchParams.get('hls') === '1') return handleHlsAsset(context, head);
   const config = getOciConfig(env);
   if (url.searchParams.get('action') === 'status') return statusResponse(context, config, head);
   let path = validateTrackPath(url);
@@ -534,8 +610,10 @@ async function handleAudio(context: AudioContext, head: boolean): Promise<Respon
   /* Renditions and streaming encodes are published by the encoder, not by the
      registry, so D1 cannot say which revision is current. The bucket index can:
      with a revision these responses become immutable and edge-cacheable instead
-     of a revalidated round trip to the archive on every listen. */
-  if (path.startsWith('stream/') || path.startsWith('versions/')) {
+     of a revalidated round trip to the archive. */
+  if (path.startsWith('stream-hls/')) {
+    identity = {path, revision: path.split('/')[2]};
+  } else if (path.startsWith('stream/') || path.startsWith('versions/')) {
     /* Playback never waits on this: a cold isolate reads the index in the
        background and serves this one request revalidated, which is exactly what
        happened before the index existed. */
