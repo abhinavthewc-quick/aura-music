@@ -7,6 +7,8 @@ import { normalizeAudioVersions, type AudioVersion } from './audio-versions';
 const WARM_WINDOW = 60_000;
 const warmAt = new Map<string, number>();
 let prefetchEnabled = true;
+/** How many upcoming tracks are loaded into the browser cache ahead of time. */
+export const PRELOAD_AHEAD = 10;
 
 /** Rooms and tests can switch the whole warm path off without touching callers. */
 export function setAudioPrefetchEnabled(value: boolean): void {
@@ -81,18 +83,24 @@ export function warmVersion(song: any, version: AudioVersion): void {
 }
 
 /**
- * Stream the next track into the browser cache ahead of the skip.
+ * Warm the next track ahead of the skip.
  *
- * With a known revision the URL is immutable, so the bytes land in the local
- * HTTP cache and `<audio>` starts from disk. Without one the edge is warmed
- * server-side and the revision is learned for next time.
+ * Do not drain a full next-track response into the HTTP cache: the listener
+ * may never skip to it. Let the media element request only its startup/seek
+ * ranges after the track is actually selected.
  */
 export function preloadTrack(song: any): void {
-  // Do not drain a full next-track response into the HTTP cache: the listener
-  // may never skip to it. Let the media element request only its startup/seek
-  // ranges after the track is actually selected.
   warmSong(song);
 }
 
+/** Load the next upcoming tracks into the browser cache. Tracks that left
+ *  the upcoming list are dropped so their bytes do not go to waste. */
+export function preloadTracks(songs: any[], limit = PRELOAD_AHEAD): void {
+  if (!prefetchEnabled || !Array.isArray(songs) || !songs.length) return;
+  for (const song of songs.slice(0, limit)) {
+    if (!song?.hfPath || !song?.isHf || song.isYouTube || song.isLocal || song.missing) continue;
+    preloadTrack(song);
+  }
+}
 
 export function cancelPreload(): void {}

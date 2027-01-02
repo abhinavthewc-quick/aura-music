@@ -383,6 +383,7 @@ interface CatalogSource {
   artist: string;
   album: string;
   year: string;
+  genre: string;
   duration: number;
   coverPath: string;
 }
@@ -428,6 +429,7 @@ function selectCatalogSources(items: any[], manifest: Manifest): { seenPaths: Se
       artist: (m?.a && m.a.trim() ? m.a : artist) || artist,
       album: m?.al || '',
       year: m?.y || '',
+      genre: m?.g || '',
       duration: typeof m?.d === 'number' ? m.d : 0,
       coverPath: cover || '',
     };
@@ -500,6 +502,7 @@ export function compileCatalog(items: any[], manifest: Manifest, versionsData?: 
       artist: a.artist,
       album: a.album,
       year: a.year,
+      genre: a.genre,
       duration: a.duration,
       videoId: a.videoId,
       url: getAudioStreamUrl(stream?.path || a.path, stream?.revision),

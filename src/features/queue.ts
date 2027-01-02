@@ -6,6 +6,7 @@ import {
   setContextShuffle, type PlaybackPreview, type PlaybackReason, type PlaybackSource,
 } from '../core/playback-context';
 import { deleteTrack, openEditModal, playArtistByKey, restoreLocalFile, toggleFavorite } from './library';
+import { findPlaylistForSong } from './playlists';
 import {
   openPlayerSheet, pausePlayback, playSong, playYouTubeInsideAura, restartCurrentTrack,
   currentPlaybackTime,
@@ -57,6 +58,8 @@ export function playTrackSequence(ids: Array<string | number>, options: Playback
   state.playbackContext.queue = previousQueue;
   const started = playContextId(state.playbackContext.currentId);
   renderUpNext();
+  /* Shuffle may have changed with this collection; mirror it at once. */
+  window.dispatchEvent(new CustomEvent('aura:playback-changed'));
   return started;
 }
 
@@ -370,7 +373,24 @@ document.addEventListener('click', (event) => {
     const song = findSongById(play.dataset.playSongId);
     if (song) {
       if (play.dataset.artistKey) playArtistByKey(play.dataset.artistKey,String(song.id));
-      else playSong(state.songs.indexOf(song));
+      else playLibraryPick(song);
     }
   }
 }, true);
+
+/* A song picked on its own from the library has no order behind it, so
+   shuffle turns on. When a playlist holds the song, that playlist becomes
+   the queue, shuffled from the picked song; otherwise the whole library
+   plays shuffled from there. */
+function playLibraryPick(song: any): void {
+  const playlist = findPlaylistForSong(song);
+  if (playlist) {
+    playTrackSequence(playlist.ids, {
+      source: playlist.source, collectionId: playlist.collectionId, label: playlist.label,
+      startId: song.id, shuffle: true,
+    });
+    return;
+  }
+  state.isShuffle = true;
+  playSong(state.songs.indexOf(song));
+}

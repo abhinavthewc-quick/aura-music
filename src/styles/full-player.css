@@ -31,7 +31,11 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
 #fullHeaderMenuBtn i { color: var(--text); font-size: 20px; transform: rotate(90deg); }
 /* Stage holds the cover and the lyrics that share the image area. */
 .full-player-stage { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 0 0 auto; width: 100%; }
-.full-player-art { position: relative; width: min(100%, 48vh, 420px); aspect-ratio: 1; flex: 0 0 auto; overflow: hidden; margin: 16px auto 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-art), 0 28px 110px -24px var(--art-shadow, rgba(0, 0, 0, .45)); cursor: pointer; transform: scale(1); transition: transform 380ms var(--ease-spring), opacity 220ms ease; }
+.full-player-art { position: relative; width: min(100%, 48vh, 420px); aspect-ratio: 1; flex: 0 0 auto; overflow: hidden; margin: 16px auto 20px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-art), 0 28px 110px -24px var(--art-shadow, rgba(0, 0, 0, .45)); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; transform: scale(1); transition: transform 380ms var(--ease-spring), opacity 220ms ease; }
+/* Double tap the image area: right half +10s, left half -10s. */
+.art-seek-feedback { position: absolute; z-index: 4; top: 50%; left: 50%; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 88px; padding: 10px 14px; border-radius: var(--radius-md); background: rgba(0, 0, 0, .64); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.2; pointer-events: none; opacity: 0; transform: translate(-50%, -50%) scale(.92); transition: opacity 160ms ease, transform 160ms ease; }
+.art-seek-feedback.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.art-seek-feedback i { font-size: 22px; }
 .full-player-overlay.art-paused .full-player-art:not(.youtube-mode) { transform: scale(.9); }
 .full-player-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .full-player-art.youtube-mode { width: min(100%, 760px); aspect-ratio: 16 / 9; }
@@ -236,9 +240,19 @@ body.light-theme .fp-bg-layer.fp-bg-on { opacity: .14; }
   .full-player-overlay.lyrics-full .full-player-stage .full-player-art { grid-area: art; align-self: end; justify-self: center; flex: 0 0 auto; width: min(100%, 42vh, 400px); max-width: 100%; margin: 0; }
   .full-player-overlay.lyrics-full .full-player-meta { position: relative; z-index: 2; grid-area: meta; display: block; width: 100%; text-align: center; }
   .full-player-overlay.lyrics-full .full-meta-main { justify-content: center; }
-  .full-player-overlay.lyrics-full #fullTitle { text-align: center; }
+  .full-player-overlay.lyrics-full #fullTitle { display: -webkit-box; overflow: hidden; white-space: normal; text-align: center; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .full-player-overlay.lyrics-full .sound-mode { grid-area: version; justify-content: center; width: 100%; margin-top: 0; }
   .full-player-overlay.lyrics-full .inline-lyrics { grid-area: lyrics; align-self: stretch; width: 100%; height: auto; min-height: 0; contain: size; }
+  /* YouTube video view keeps the normal centered player while full-screen
+     lyrics is on: the lyric column has no content in video view, so the grid
+     would push the video left and break every alignment. */
+  .full-player-overlay.lyrics-full.yt-video-view { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 72px 32px 32px; }
+  .full-player-overlay.lyrics-full.yt-video-view .full-player-stage { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 0; flex: 0 1 auto; width: 100%; max-width: 1120px; }
+  .full-player-overlay.lyrics-full.yt-video-view .full-player-body { display: block; width: min(100%, 560px); max-width: none; }
+  .full-player-overlay.lyrics-full.yt-video-view .full-player-stage .full-player-art { flex: 0 1 auto; width: min(100%, 760px); max-width: 100%; margin: 0; align-self: auto; justify-self: auto; }
+  .full-player-overlay.lyrics-full.yt-video-view .full-player-stage .full-player-art.youtube-mode[data-yt-view="video"] { width: min(100%, 760px); }
+  .full-player-overlay.lyrics-full.yt-video-view .inline-lyrics { display: none; }
+  .full-player-overlay.lyrics-full.yt-video-view .yt-view-toggle { position: static; transform: none; margin: 0 auto 16px; }
   .player-tab-pills { display: none; }
   .up-next-sheet { z-index: 501; top: 0; right: 0; bottom: var(--np-bar-h); left: auto; width: var(--np-queue-w); height: auto; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--surface-1); box-shadow: none; transform: translateX(100%); }
   .up-next-sheet.active { transform: none; opacity: 1; visibility: visible; pointer-events: auto; }

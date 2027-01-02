@@ -83,6 +83,10 @@ import { state } from '../core/state';
   }
   $('shuffleBtn').onclick = toggleShuffle;
   $('repeatBtn').onclick = toggleRepeat;
+  /* Shuffle also switches on or off from a play action (a library pick turns
+     it on, a playlist, album or film turns it off) with no notification. */
+  window.addEventListener('aura:playback-changed', () => { try{ syncModes(); }catch(e){} });
+  window.addEventListener('aura:shuffle-changed', () => { try{ syncModes(); }catch(e){} });
   $('fullLikeBtn').onclick = likeCurrent;
 
   /* ---- bar buttons ---- */
